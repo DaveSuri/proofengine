@@ -9,6 +9,10 @@ const {
   getQuota,
   resetQuota,
   purchaseSubscription,
+  upgradeWorkspaceTier,
+  createStripeCheckoutSession,
+  retrieveStripeCheckoutSession,
+  verifyStripeWebhookSignature,
 } = require('./packages/solver-api/dist/index.js');
 
 const PORT = Number(process.env.PORT || 4321);
@@ -511,6 +515,10 @@ const HTML_PAGE = `<!DOCTYPE html>
       }
       currentUser = data.user;
       localStorage.setItem('pe_user', JSON.stringify(currentUser));
+      if (data.quota) {
+        document.getElementById('quotaText').textContent =
+          'Tier: ' + data.quota.tier.toUpperCase() + ' | Usage: ' + data.quota.usedThisMonth + ' / ' + data.quota.monthlyLimit;
+      }
       updateAuthUI();
       closeAuthModal();
       await refreshQuota();
@@ -548,13 +556,55 @@ const HTML_PAGE = `<!DOCTYPE html>
     }
 
     async function upgradeWorkspace() {
-      await fetch('/api/subscribe', {
+      const out = document.getElementById('resultOutput');
+      const res = await fetch('/api/subscribe', {
         method: 'POST',
         headers: getAuthHeaders(),
-        body: JSON.stringify({ tier: 'dev-pro', autoApprove: true })
+        body: JSON.stringify({ tier: 'dev-pro' })
       });
+      const data = await res.json();
+      if (!res.ok) {
+        out.innerHTML = '<div class="status-box status-violation">✖ Upgrade Error: ' + (data.error || data.message || 'Unable to start checkout') + '</div>';
+        return;
+      }
+      if (data.mode === 'stripe' && data.checkout_url) {
+        out.innerHTML = '<div class="status-box status-payment">Redirecting to Stripe Checkout ($49/mo Developer Pro)...</div>';
+        window.location.href = data.checkout_url;
+        return;
+      }
       await refreshQuota();
       runVerification();
+    }
+
+    async function handleCheckoutRedirect() {
+      const params = new URLSearchParams(window.location.search);
+      const checkoutStatus = params.get('checkout');
+      const sessionId = params.get('session_id');
+      if (!checkoutStatus) return false;
+
+      window.history.replaceState({}, document.title, window.location.pathname);
+      const out = document.getElementById('resultOutput');
+
+      if (checkoutStatus === 'cancelled') {
+        out.innerHTML = '<div class="status-box status-payment">Stripe Checkout was cancelled. Your current plan is unchanged.</div>';
+        return true;
+      }
+
+      if (checkoutStatus === 'success' && sessionId) {
+        out.innerHTML = '<div class="status-box status-payment">Confirming Stripe payment & upgrading API key...</div>';
+        const res = await fetch('/api/billing/session-status?session_id=' + encodeURIComponent(sessionId), {
+          headers: getAuthHeaders(),
+        });
+        const data = await res.json();
+        await refreshQuota();
+        if (res.ok && data.status === 'PAID') {
+          out.innerHTML = '<div class="status-box status-proven">✔ Developer Pro ($49/mo) activated! Your API key quota is now 500 verifications/month.</div>';
+        } else {
+          out.innerHTML = '<div class="status-box status-payment">Payment received — waiting for Stripe webhook confirmation. Refresh in a moment.</div>';
+        }
+        return true;
+      }
+      return false;
     }
 
     async function runVerification() {
@@ -574,6 +624,12 @@ const HTML_PAGE = `<!DOCTYPE html>
           '<div class="status-box status-payment">⚠ HTTP 402 — PAYMENT_REQUIRED</div>' +
           '<p>' + err.approval_prompt + '</p>' +
           '<pre>' + JSON.stringify(err, null, 2) + '</pre>';
+        return;
+      }
+
+      if (data.overallStatus === 'NO_INVARIANTS') {
+        out.innerHTML =
+          '<div class="status-box status-payment">⚠ NO_INVARIANTS — Add <code>// @proofengine:invariant ...</code> annotations (or fix syntax errors) to run Z3 verification.</div>';
         return;
       }
 
@@ -600,34 +656,110 @@ const HTML_PAGE = `<!DOCTYPE html>
     }
 
     updateAuthUI();
-    refreshQuota().then(() => runVerification());
+    refreshQuota().then(async () => {
+      const handledRedirect = await handleCheckoutRedirect();
+      if (!handledRedirect) runVerification();
+    });
   </script>
 </body>
 </html>`;
 
-function readBody(req) {
-  return new Promise(resolve => {
-    let body = '';
-    req.on('data', chunk => (body += chunk));
-    req.on('end', () => {
-      try {
-        resolve(JSON.parse(body || '{}'));
-      } catch {
-        resolve({});
-      }
-    });
+function readRawBody(req) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    req.on('data', chunk => chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)));
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
   });
 }
 
+async function readBody(req) {
+  const raw = await readRawBody(req);
+  try {
+    return JSON.parse(raw.toString('utf8') || '{}');
+  } catch {
+    return {};
+  }
+}
+
+function getRequestOrigin(req) {
+  const proto = String(req.headers['x-forwarded-proto'] || 'http').split(',')[0].trim();
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || `localhost:${PORT}`).split(',')[0].trim();
+  return `${proto}://${host}`;
+}
+
+function recordUserSubscription(workspaceId, apiKey, tier, stripeCustomerId, sessionId) {
+  const users = loadUsers();
+  let updated = false;
+  for (const userRecord of Object.values(users)) {
+    if (
+      (workspaceId && userRecord.workspaceId === workspaceId) ||
+      (apiKey && userRecord.apiKey === apiKey)
+    ) {
+      userRecord.tier = tier;
+      if (stripeCustomerId) userRecord.stripeCustomerId = stripeCustomerId;
+      if (sessionId) userRecord.lastCheckoutSessionId = sessionId;
+      userRecord.upgradedAt = new Date().toISOString();
+      updated = true;
+    }
+  }
+  if (updated) saveUsers(users);
+}
+
 const server = http.createServer(async (req, res) => {
-  if (req.method === 'GET' && req.url === '/') {
+  const parsedUrl = new URL(req.url || '/', 'http://localhost');
+  const pathname = parsedUrl.pathname;
+
+  if (req.method === 'GET' && pathname === '/') {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     res.end(HTML_PAGE);
     return;
   }
 
+  // POST /api/webhooks/stripe (must read raw Buffer for Stripe-Signature HMAC verification)
+  if (req.method === 'POST' && pathname === '/api/webhooks/stripe') {
+    const webhookSecret = (process.env.STRIPE_WEBHOOK_SECRET || '').trim();
+    if (!webhookSecret) {
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'STRIPE_WEBHOOK_SECRET is not configured on the server.' }));
+      return;
+    }
+
+    const rawBody = await readRawBody(req);
+    const sigHeader = req.headers['stripe-signature'];
+    const verification = verifyStripeWebhookSignature(
+      rawBody,
+      Array.isArray(sigHeader) ? sigHeader[0] : sigHeader,
+      webhookSecret,
+    );
+
+    if (!verification.valid || !verification.event) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: verification.error || 'Invalid webhook signature' }));
+      return;
+    }
+
+    const event = verification.event;
+    if (event.type === 'checkout.session.completed') {
+      const session = event.data && event.data.object;
+      if (session && (session.payment_status === 'paid' || session.status === 'complete')) {
+        const wsId = (session.metadata && session.metadata.workspaceId) || session.client_reference_id;
+        const tier = (session.metadata && session.metadata.tier) === 'enterprise' ? 'enterprise' : 'dev-pro';
+        const apiKey = session.metadata && session.metadata.apiKey;
+        if (wsId) {
+          upgradeWorkspaceTier(wsId, tier, session.id);
+          recordUserSubscription(wsId, apiKey, tier, session.customer, session.id);
+        }
+      }
+    }
+
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ received: true, type: event.type }));
+    return;
+  }
+
   // POST /api/auth/signup
-  if (req.method === 'POST' && req.url === '/api/auth/signup') {
+  if (req.method === 'POST' && pathname === '/api/auth/signup') {
     const { name, email, password } = await readBody(req);
     if (!email || !password) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -680,7 +812,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   // POST /api/auth/login
-  if (req.method === 'POST' && req.url === '/api/auth/login') {
+  if (req.method === 'POST' && pathname === '/api/auth/login') {
     const { email, password } = await readBody(req);
     const cleanEmail = String(email || '').toLowerCase().trim();
     const users = loadUsers();
@@ -713,7 +845,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   // GET /api/auth/me
-  if (req.method === 'GET' && req.url === '/api/auth/me') {
+  if (req.method === 'GET' && pathname === '/api/auth/me') {
     const user = resolveUserFromReq(req);
     if (!user) {
       res.writeHead(401, { 'Content-Type': 'application/json' });
@@ -743,31 +875,111 @@ const server = http.createServer(async (req, res) => {
   const user = resolveUserFromReq(req);
   const workspaceId = user ? user.workspaceId : undefined;
 
-  if (req.method === 'GET' && req.url === '/api/quota') {
+  if (req.method === 'GET' && pathname === '/api/quota') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(getQuota(workspaceId), null, 2));
     return;
   }
 
-  if (req.method === 'POST' && req.url === '/api/quota/reset') {
+  if (req.method === 'POST' && pathname === '/api/quota/reset') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(resetQuota(workspaceId), null, 2));
     return;
   }
 
-  if (req.method === 'POST' && req.url === '/api/subscribe') {
-    const parsed = await readBody(req);
-    const sub = purchaseSubscription(
-      parsed.tier || 'dev-pro',
-      parsed.autoApprove !== false,
-      workspaceId,
-    );
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify(sub, null, 2));
+  // GET /api/billing/session-status?session_id=cs_...
+  if (req.method === 'GET' && pathname === '/api/billing/session-status') {
+    const sessionId = parsedUrl.searchParams.get('session_id');
+    if (!sessionId) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'session_id query parameter is required.' }));
+      return;
+    }
+    try {
+      const session = await retrieveStripeCheckoutSession(sessionId);
+      const isPaid = session.payment_status === 'paid' || session.status === 'complete';
+      const wsId =
+        (session.metadata && session.metadata.workspaceId) ||
+        session.client_reference_id ||
+        workspaceId;
+      const tier =
+        session.metadata && session.metadata.tier === 'enterprise' ? 'enterprise' : 'dev-pro';
+      const apiKey = (session.metadata && session.metadata.apiKey) || (user && user.apiKey);
+
+      if (isPaid && wsId) {
+        const upgraded = upgradeWorkspaceTier(wsId, tier, session.id);
+        recordUserSubscription(wsId, apiKey, tier, session.customer, session.id);
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify(
+            {
+              status: 'PAID',
+              tier,
+              quota: upgraded.quota,
+              sessionId: session.id,
+            },
+            null,
+            2,
+          ),
+        );
+        return;
+      }
+
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify(
+          {
+            status: 'PENDING',
+            payment_status: session.payment_status,
+            sessionId: session.id,
+          },
+          null,
+          2,
+        ),
+      );
+    } catch (err) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ status: 'ERROR', error: String(err) }));
+    }
     return;
   }
 
-  if (req.method === 'POST' && req.url === '/api/verify') {
+  if (req.method === 'POST' && pathname === '/api/subscribe') {
+    try {
+      const parsed = await readBody(req);
+      const tier = parsed.tier === 'enterprise' ? 'enterprise' : 'dev-pro';
+      const targetWorkspace = parsed.workspaceId || workspaceId;
+
+      if (process.env.STRIPE_SECRET_KEY && process.env.STRIPE_SECRET_KEY.trim()) {
+        const origin = getRequestOrigin(req);
+        const checkout = await createStripeCheckoutSession({
+          tier,
+          workspaceId: targetWorkspace,
+          userEmail: user ? user.email : undefined,
+          apiKey: user ? user.apiKey : undefined,
+          successUrl: `${origin}/?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
+          cancelUrl: `${origin}/?checkout=cancelled`,
+        });
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify(checkout, null, 2));
+        return;
+      }
+
+      const sub = purchaseSubscription(
+        tier,
+        parsed.autoApprove !== false,
+        targetWorkspace,
+      );
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ mode: 'sandbox', ...sub }, null, 2));
+    } catch (err) {
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ status: 'ERROR', error: String(err) }));
+    }
+    return;
+  }
+
+  if (req.method === 'POST' && pathname === '/api/verify') {
     try {
       const parsed = await readBody(req);
       const source = parsed.source || '';
