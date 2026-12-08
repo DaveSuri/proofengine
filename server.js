@@ -13,6 +13,8 @@ const {
   createStripeCheckoutSession,
   retrieveStripeCheckoutSession,
   verifyStripeWebhookSignature,
+  getPublicJWKS,
+  verifyProofJWT,
 } = require('./packages/solver-api/dist/index.js');
 
 const PORT = Number(process.env.PORT || 4321);
@@ -643,7 +645,7 @@ const HTML_PAGE = `<!DOCTYPE html>
         ' (' + data.totalDurationMs + 'ms)</div>';
 
       if (isProven && r.proofJwt) {
-        html += '<h4>Signed HS256 Proof Attestation (proof.jwt)</h4><pre>' + r.proofJwt + '</pre>';
+        html += '<h4>Signed Ed25519 Proof Attestation (proof.jwt)</h4><pre>' + r.proofJwt + '</pre>';
       }
       if (!isProven && r.counterexampleObject) {
         html += '<h4>Concrete Counterexample JSON Trace (SAT Model)</h4><pre>' +
@@ -713,6 +715,79 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'GET' && pathname === '/') {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     res.end(HTML_PAGE);
+    return;
+  }
+
+  // Public Ed25519 JWKS endpoint for verifying proof.jwt attestations
+  if (req.method === 'GET' && pathname === '/.well-known/jwks.json') {
+    res.writeHead(200, {
+      'Content-Type': 'application/json',
+      'Cache-Control': 'public, max-age=300',
+    });
+    res.end(JSON.stringify(getPublicJWKS(), null, 2));
+    return;
+  }
+
+  // Standard /llms.txt discovery file for AI coding assistants & LLM crawlers
+  if (req.method === 'GET' && (pathname === '/llms.txt' || pathname === '/llms-full.txt')) {
+    try {
+      const llmsPath = path.join(__dirname, 'llms.txt');
+      const content = fs.readFileSync(llmsPath, 'utf8');
+      res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end(content);
+    } catch {
+      res.writeHead(404, { 'Content-Type': 'text/plain' });
+      res.end('llms.txt not found');
+    }
+    return;
+  }
+
+  // Standard /.well-known/mcp.json discovery endpoint
+  if (req.method === 'GET' && pathname === '/.well-known/mcp.json') {
+    const origin = getRequestOrigin(req);
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(
+      JSON.stringify(
+        {
+          name: 'ProofEngine',
+          description:
+            'Deterministic Z3 SMT symbolic verification for AI-generated financial, Stripe billing, proration, coupon, tax, and ledger code.',
+          homepage: origin,
+          repository: 'https://github.com/DaveSuri/proofengine',
+          jwks_uri: `${origin}/.well-known/jwks.json`,
+          llms_txt: `${origin}/llms.txt`,
+          mcpServers: {
+            proofengine: {
+              command: 'npx',
+              args: ['-y', '@proofengine/mcp-server'],
+            },
+          },
+          tools: [
+            'verify_financial_invariants',
+            'scan_financial_code',
+            'check_quota',
+            'purchase_verification_subscription',
+          ],
+        },
+        null,
+        2,
+      ),
+    );
+    return;
+  }
+
+  // Public proof.jwt verification endpoint
+  if (req.method === 'POST' && pathname === '/api/proof/verify') {
+    const parsed = await readBody(req);
+    const token = String(parsed.token || parsed.proofJwt || '').trim();
+    const payload = token ? verifyProofJWT(token) : null;
+    if (!payload) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ valid: false, error: 'Invalid or expired proof.jwt signature.' }));
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ valid: true, payload }, null, 2));
     return;
   }
 
