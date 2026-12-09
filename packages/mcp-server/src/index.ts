@@ -29,7 +29,7 @@ interface Finding {
   hasProofengineTags: boolean;
 }
 
-export const server = new Server(
+export const server: Server = new Server(
   { name: SERVER_NAME, version: SERVER_VERSION },
   {
     capabilities: {
