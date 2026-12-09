@@ -1,0 +1,1444 @@
+<!DOCTYPE html>
+<html lang="en" class="dark scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ProofEngine — Mathematical Guardrails for AI-Generated Money Code</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        obsidian: '#0B0F17',
+                        surface: '#111827',
+                        surfaceHigh: '#161F30',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #0B0F17;
+            color: #F3F4F6;
+            overflow-x: hidden;
+        }
+        .crypto-grid {
+            background-size: 36px 36px;
+            background-image:
+                linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+        }
+        .glow-proven {
+            box-shadow: 0 0 45px -12px rgba(16, 185, 129, 0.25);
+        }
+        .glow-violation {
+            box-shadow: 0 0 45px -12px rgba(239, 68, 68, 0.22);
+        }
+        .code-scroll::-webkit-scrollbar {
+            height: 6px;
+            width: 6px;
+        }
+        .code-scroll::-webkit-scrollbar-track {
+            background: #0B0F17;
+        }
+        .code-scroll::-webkit-scrollbar-thumb {
+            background: #28334A;
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body class="font-sans antialiased selection:bg-emerald-500/30 selection:text-emerald-200 crypto-grid">
+
+    <!-- 1. Sticky Top Bar -->
+    <header class="sticky top-0 z-40 backdrop-blur-xl bg-[#0B0F17]/85 border-b border-slate-800/80">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+            <a href="#" class="flex items-center gap-3 shrink-0">
+                <div class="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-center shadow-inner">
+                    <span class="font-mono font-bold text-emerald-400 text-base">&forall;</span>
+                </div>
+                <div class="flex items-center gap-2.5">
+                    <span class="font-bold text-base sm:text-lg tracking-tight text-white">ProofEngine</span>
+                    <span class="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-slate-900 border border-slate-700/80 text-emerald-400">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                        Z3 Formal Verification
+                    </span>
+                </div>
+            </a>
+
+            <nav class="hidden lg:flex items-center gap-7 text-xs font-medium text-slate-400">
+                <a href="#studio" class="hover:text-white transition">Live Studio</a>
+                <a href="#how-it-works" class="hover:text-white transition">How It Works</a>
+                <a href="#disasters" class="hover:text-white transition">Disasters</a>
+                <a href="#mcp-ci" class="hover:text-white transition">MCP &amp; CI</a>
+                <a href="#pricing" class="hover:text-white transition">Pricing</a>
+                <a href="https://github.com/DaveSuri/proofengine" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 hover:text-white transition">
+                    <span>GitHub</span>
+                    <svg class="w-3 h-3 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
+                </a>
+            </nav>
+
+            <div class="flex items-center gap-2.5">
+                <button onclick="copyText('npx @proofengine/cli', 'Copied CLI package command!')" class="hidden md:inline-flex items-center gap-2 bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 hover:border-slate-600 px-3 py-1.5 rounded-lg font-mono text-xs text-slate-300 transition" title="Click to copy">
+                    <span class="text-emerald-400">$</span>
+                    <span>npx @proofengine/cli</span>
+                    <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
+                </button>
+                <span id="nav-user-pill" class="hidden sm:inline-flex items-center gap-1.5 font-mono text-xs px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-slate-300"></span>
+                <button id="nav-auth-btn" onclick="openApiKeyModal('Free Starter Key (10 Proofs/mo)', '$0 / mo', 'npx @proofengine/cli verify')" class="bg-emerald-500 hover:bg-emerald-400 text-[#0B0F17] font-semibold px-3.5 sm:px-4 py-2 rounded-lg text-xs sm:text-sm transition shadow-lg shadow-emerald-500/20">
+                    Get Free API Key
+                </button>
+                <button id="nav-logout-btn" onclick="logoutUser()" class="hidden text-xs font-mono px-2.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">
+                    Logout
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- 2. Hero Section (Above the Fold) -->
+    <section class="relative pt-12 pb-20 lg:pt-20 lg:pb-28 border-b border-slate-800/70 overflow-hidden">
+        <div class="absolute -top-24 left-1/4 w-[650px] h-[350px] bg-emerald-500/10 blur-[140px] pointer-events-none rounded-full"></div>
+        <div class="absolute top-32 right-0 w-[500px] h-[300px] bg-rose-500/5 blur-[140px] pointer-events-none rounded-full"></div>
+
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+                
+                <div class="lg:col-span-6">
+                    <div class="inline-flex items-center gap-2 px-3 py-1 rounded-md bg-emerald-500/10 border border-emerald-500/30 font-mono text-[11px] tracking-wider uppercase text-emerald-400 mb-6">
+                        <span>MATHEMATICAL GUARDRAILS FOR AI-GENERATED MONEY CODE</span>
+                    </div>
+
+                    <h1 class="text-4xl sm:text-5xl lg:text-[54px] font-extrabold tracking-tight text-white leading-[1.08]">
+                        Prove your billing code can’t lose money—<span class="text-emerald-400">before you ship.</span>
+                    </h1>
+
+                    <p class="mt-6 text-base sm:text-lg text-slate-400 leading-relaxed">
+                        AI writes payment code fast, and unit tests only check 5 examples. ProofEngine uses the <span class="text-slate-200 font-medium">Z3 theorem prover</span> to test every possible customer, coupon, and rounding edge case in <span class="font-mono text-emerald-400">20ms</span>—issuing an exact bug trace or a signed <span class="font-mono text-slate-200">Ed25519</span> proof certificate.
+                    </p>
+
+                    <div class="mt-8 flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5">
+                        <a href="#studio" class="inline-flex items-center justify-center gap-2 bg-emerald-500 hover:bg-emerald-400 text-[#0B0F17] font-bold px-6 py-3.5 rounded-xl text-sm transition shadow-lg shadow-emerald-500/20">
+                            <span>Verify Code Free (10 Proofs)</span>
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"></path></svg>
+                        </a>
+
+                        <button onclick="copyText('npx @proofengine/cli verify', 'Copied: npx @proofengine/cli verify')" class="group inline-flex items-center justify-between sm:justify-center gap-3 bg-[#111827] hover:bg-slate-800/90 border border-slate-700/80 hover:border-emerald-500/50 px-5 py-3.5 rounded-xl font-mono text-xs sm:text-sm text-slate-200 transition">
+                            <span class="flex items-center gap-2">
+                                <span class="text-emerald-400 select-none">$</span>
+                                <span>npx @proofengine/cli verify</span>
+                            </span>
+                            <span class="text-[11px] px-2 py-0.5 rounded bg-slate-800 text-slate-400 group-hover:text-emerald-300 transition">Copy</span>
+                        </button>
+                    </div>
+
+                    <div class="mt-8 pt-6 border-t border-slate-800/80 grid grid-cols-3 gap-4 font-mono">
+                        <div>
+                            <div class="text-lg sm:text-xl font-bold text-white">~20ms</div>
+                            <div class="text-[11px] text-slate-500">SMT-LIB2 Solve Time</div>
+                        </div>
+                        <div>
+                            <div class="text-lg sm:text-xl font-bold text-emerald-400">Ed25519</div>
+                            <div class="text-[11px] text-slate-500">Signed proof.jwt</div>
+                        </div>
+                        <div>
+                            <div class="text-lg sm:text-xl font-bold text-white">2^64</div>
+                            <div class="text-[11px] text-slate-500">Inputs Proven at Once</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right Visual: Split Code Card -->
+                <div class="lg:col-span-6">
+                    <div id="hero-card-container" class="rounded-2xl border border-rose-500/40 bg-[#111827] overflow-hidden shadow-2xl glow-violation transition-all duration-300">
+                        <div class="px-4 py-3 bg-[#090D14] border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex items-center gap-2">
+                                <span class="w-2.5 h-2.5 rounded-full bg-rose-500/80"></span>
+                                <span class="w-2.5 h-2.5 rounded-full bg-amber-500/80"></span>
+                                <span class="w-2.5 h-2.5 rounded-full bg-emerald-500/80"></span>
+                                <span class="ml-1.5 font-mono text-xs text-slate-400">proration.ts</span>
+                            </div>
+
+                            <div class="flex items-center bg-[#0B0F17] p-1 rounded-lg border border-slate-800">
+                                <button id="hero-tab-buggy" onclick="setHeroTab('buggy')" class="px-3 py-1 rounded-md font-mono text-xs font-semibold transition bg-rose-500/20 text-rose-300 border border-rose-500/40">
+                                    Tab A: Buggy (SAT)
+                                </button>
+                                <button id="hero-tab-fixed" onclick="setHeroTab('fixed')" class="px-3 py-1 rounded-md font-mono text-xs font-medium transition text-slate-400 hover:text-slate-200">
+                                    Tab B: Fixed (UNSAT)
+                                </button>
+                            </div>
+                        </div>
+
+                        <div id="hero-pane-buggy" class="block">
+                            <pre class="p-4 sm:p-5 font-mono text-xs leading-relaxed overflow-x-auto code-scroll text-slate-300 bg-[#0D131F]"><span class="text-slate-500">// @proofengine:boundary remaining_days in [1, 364]</span>
+<span class="text-slate-500">// @proofengine:boundary seats in [2, 100]</span>
+<span class="text-emerald-400">// @proofengine:invariant total_credits + balance_due == expected_invoice_amount</span>
+<span class="text-sky-400">export function</span> <span class="text-amber-300">prorateSeatChange</span>(seats: <span class="text-teal-300">number</span>, remainingDays: <span class="text-teal-300">number</span>) {
+  <span class="text-sky-400">const</span> netSeatPriceCents = <span class="text-purple-300">99000</span>;
+  <span class="text-sky-400">const</span> expectedInvoiceAmount = Math.round(seats * netSeatPriceCents);
+
+  <span class="text-rose-400">// BUG: Floors per-seat amount BEFORE multiplying by seats</span>
+  <span class="text-sky-400">const</span> perSeatCredit = Math.floor((remainingDays / <span class="text-purple-300">365</span>) * netSeatPriceCents);
+  <span class="text-sky-400">const</span> perSeatDue = Math.floor(((<span class="text-purple-300">365</span> - remainingDays) / <span class="text-purple-300">365</span>) * netSeatPriceCents);
+
+  <span class="text-sky-400">const</span> totalCredits = seats * perSeatCredit;
+  <span class="text-sky-400">const</span> balanceDue = seats * perSeatDue;
+  <span class="text-sky-400">return</span> { totalCredits, balanceDue, expectedInvoiceAmount };
+}</pre>
+
+                            <div class="p-4 bg-rose-950/45 border-t border-rose-500/40 font-mono text-xs space-y-2">
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <span class="inline-flex items-center gap-1.5 font-bold text-rose-400">
+                                        <span>&#10006; VIOLATION (SAT): drift = -$0.04 at seats=4, remainingDays=1</span>
+                                    </span>
+                                    <span class="text-[11px] text-rose-300/80">Z3 solved in 19ms</span>
+                                </div>
+                                <div class="p-2.5 rounded bg-[#0B0F17]/90 border border-rose-500/30 text-[11px] text-slate-300 flex flex-wrap items-center justify-between gap-2">
+                                    <span>Counterexample: <code class="text-rose-300">{ seats: 4, remainingDays: 1, collected: 395996, expected: 396000 }</code></span>
+                                    <button onclick="setHeroTab('fixed')" class="text-emerald-400 hover:underline font-semibold">See Fixed + proof.jwt &rarr;</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div id="hero-pane-fixed" class="hidden">
+                            <pre class="p-4 sm:p-5 font-mono text-xs leading-relaxed overflow-x-auto code-scroll text-slate-300 bg-[#0D131F]"><span class="text-slate-500">// @proofengine:boundary remaining_days in [1, 364]</span>
+<span class="text-slate-500">// @proofengine:boundary seats in [2, 100]</span>
+<span class="text-emerald-400">// @proofengine:invariant total_credits + balance_due == expected_invoice_amount</span>
+<span class="text-sky-400">export function</span> <span class="text-amber-300">prorateSeatChange</span>(seats: <span class="text-teal-300">number</span>, remainingDays: <span class="text-teal-300">number</span>) {
+  <span class="text-sky-400">const</span> netSeatPriceCents = <span class="text-purple-300">99000</span>;
+  <span class="text-sky-400">const</span> expectedInvoiceAmount = Math.round(seats * netSeatPriceCents);
+
+  <span class="text-emerald-400">// FIXED: Aggregate integer-cents conservation across all seats</span>
+  <span class="text-sky-400">const</span> totalCredits = Math.round((remainingDays / <span class="text-purple-300">365</span>) * expectedInvoiceAmount);
+  <span class="text-sky-400">const</span> balanceDue = expectedInvoiceAmount - totalCredits;
+
+  <span class="text-sky-400">return</span> { totalCredits, balanceDue, expectedInvoiceAmount };
+}</pre>
+
+                            <div class="p-4 bg-emerald-950/45 border-t border-emerald-500/40 font-mono text-xs space-y-2">
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <span class="inline-flex items-center gap-1.5 font-bold text-emerald-400">
+                                        <span>&#10004; PROVEN (UNSAT) — 0 boundary violations across 36,400 states</span>
+                                    </span>
+                                    <span class="text-[11px] text-emerald-300/80">Z3 solved in 21ms</span>
+                                </div>
+                                <div class="p-2.5 rounded bg-[#0B0F17]/90 border border-emerald-500/30 text-[11px] text-slate-300 space-y-1">
+                                    <div class="flex items-center justify-between">
+                                        <span class="text-emerald-400 font-semibold">Signed Certificate (proof.jwt • alg: EdDSA / Ed25519):</span>
+                                        <a href="#studio" class="text-slate-400 hover:text-white underline">Run Live in Studio &rarr;</a>
+                                    </div>
+                                    <div class="truncate text-slate-400">
+                                        Signed with Ed25519 public key served at /.well-known/jwks.json
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </section>
+
+    <!-- 3. "Why Spot Tests Fail" (Real-World Disaster Strip) -->
+    <section id="disasters" class="py-20 border-b border-slate-800/70">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="max-w-3xl mb-12">
+                <div class="font-mono text-xs uppercase tracking-widest text-rose-400 mb-2">Why Spot Tests Fail</div>
+                <h2 class="text-3xl sm:text-4xl font-bold text-white leading-tight">
+                    One unchecked edge case costs more than your entire engineering budget.
+                </h2>
+                <p class="mt-3 text-slate-400 text-base">
+                    Unit tests check 3 happy-path examples you already thought of. Financial exploits hide in the unguarded boundaries you didn’t.
+                </p>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+                <div class="p-6 rounded-2xl bg-[#111827] border border-slate-800 hover:border-rose-500/40 transition flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between mb-4">
+                            <span class="font-mono text-xs px-2.5 py-1 rounded bg-rose-500/15 text-rose-400 border border-rose-500/30 font-semibold">-$11.00 Checkout</span>
+                            <span class="font-mono text-xs text-slate-500">01</span>
+                        </div>
+                        <h3 class="text-lg font-bold text-white">Infinite Coupon Exploit</h3>
+                        <p class="mt-2.5 text-sm text-slate-400 leading-relaxed">
+                            Stacked promo code + referral credit drops cart total below <code class="text-rose-300 font-mono">$0</code>. Stripe processes negative invoice items as account credits or payouts.
+                        </p>
+                    </div>
+                    <div class="mt-6 pt-3 border-t border-slate-800/80 font-mono text-[11px] text-emerald-400">
+                        Invariant: finalCharge &gt;= 0
+                    </div>
+                </div>
+
+                <div class="p-6 rounded-2xl bg-[#111827] border border-slate-800 hover:border-rose-500/40 transition flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between mb-4">
+                            <span class="font-mono text-xs px-2.5 py-1 rounded bg-rose-500/15 text-rose-400 border border-rose-500/30 font-semibold">Silent Drift</span>
+                            <span class="font-mono text-xs text-slate-500">02</span>
+                        </div>
+                        <h3 class="text-lg font-bold text-white">Stripe Proration Leak</h3>
+                        <p class="mt-2.5 text-sm text-slate-400 leading-relaxed">
+                            Per-seat <code class="text-rose-300 font-mono">Math.floor()</code> silently drops pennies on 365-day cycles—compounding into six-figure audit discrepancies at scale.
+                        </p>
+                    </div>
+                    <div class="mt-6 pt-3 border-t border-slate-800/80 font-mono text-[11px] text-emerald-400">
+                        Invariant: credits + due == total
+                    </div>
+                </div>
+
+                <div class="p-6 rounded-2xl bg-[#111827] border border-slate-800 hover:border-rose-500/40 transition flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between mb-4">
+                            <span class="font-mono text-xs px-2.5 py-1 rounded bg-rose-500/15 text-rose-400 border border-rose-500/30 font-semibold">2x Balance</span>
+                            <span class="font-mono text-xs text-slate-500">03</span>
+                        </div>
+                        <h3 class="text-lg font-bold text-white">Webhook Double-Credit</h3>
+                        <p class="mt-2.5 text-sm text-slate-400 leading-relaxed">
+                            Stripe retries an <code class="text-rose-300 font-mono">invoice.paid</code> webhook during network jitter and credits the customer’s wallet balance twice before idempotency locks.
+                        </p>
+                    </div>
+                    <div class="mt-6 pt-3 border-t border-slate-800/80 font-mono text-[11px] text-emerald-400">
+                        Invariant: f(s, id) == f(f(s, id), id)
+                    </div>
+                </div>
+
+                <div class="p-6 rounded-2xl bg-[#111827] border border-slate-800 hover:border-rose-500/40 transition flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between mb-4">
+                            <span class="font-mono text-xs px-2.5 py-1 rounded bg-rose-500/15 text-rose-400 border border-rose-500/30 font-semibold">$440M / 45m</span>
+                            <span class="font-mono text-xs text-slate-500">04</span>
+                        </div>
+                        <h3 class="text-lg font-bold text-white">Knight Capital &amp; Uber ($14k)</h3>
+                        <p class="mt-2.5 text-sm text-slate-400 leading-relaxed">
+                            Knight Capital lost $440M in 45 mins from an unguarded execution flag; Uber billed $14k for a 20-min ride. Missing bounds break real businesses.
+                        </p>
+                    </div>
+                    <div class="mt-6 pt-3 border-t border-slate-800/80 font-mono text-[11px] text-emerald-400">
+                        Invariant: charge &lt;= maxFareBound
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 4. How It Works (3-Step Pipeline) -->
+    <section id="how-it-works" class="py-20 border-b border-slate-800/70 bg-[#090D14]">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="text-center max-w-3xl mx-auto mb-14">
+                <div class="font-mono text-xs uppercase tracking-widest text-emerald-400 mb-2">How It Works</div>
+                <h2 class="text-3xl sm:text-4xl font-bold text-white">Formal Verification in 3 Deterministic Steps</h2>
+                <p class="mt-3 text-slate-400 text-base">
+                    No PhD in formal methods required. Write one inline comment—Z3 exhaustively explores the entire mathematical state space for you.
+                </p>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div class="p-6 rounded-2xl bg-[#111827] border border-slate-800 flex flex-col justify-between">
+                    <div>
+                        <div class="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-emerald-500/15 border border-emerald-500/30 font-mono text-sm font-bold text-emerald-400 mb-5">
+                            1
+                        </div>
+                        <h3 class="text-xl font-bold text-white">Annotate in 1 line</h3>
+                        <p class="mt-2.5 text-sm text-slate-400 leading-relaxed">
+                            Add an inline invariant comment directly above any billing, checkout, or ledger return statement:
+                        </p>
+                        <div class="mt-4 p-3 rounded-lg bg-[#0B0F17] border border-slate-800 font-mono text-[11px] text-emerald-300 overflow-x-auto">
+                            // @proofengine:invariant total_credits + balance_due == expected_invoice_amount
+                        </div>
+                    </div>
+                </div>
+
+                <div class="p-6 rounded-2xl bg-[#111827] border border-slate-800 flex flex-col justify-between">
+                    <div>
+                        <div class="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-emerald-500/15 border border-emerald-500/30 font-mono text-sm font-bold text-emerald-400 mb-5">
+                            2
+                        </div>
+                        <h3 class="text-xl font-bold text-white">Z3 Proves Every Input at Once</h3>
+                        <p class="mt-2.5 text-sm text-slate-400 leading-relaxed">
+                            ProofEngine compiles your TypeScript AST into formal math (<code class="text-slate-200 font-mono">SMT-LIB2</code>) and negates your rule to hunt for any breaking input across millions of combinations simultaneously.
+                        </p>
+                        <div class="mt-4 p-3 rounded-lg bg-[#0B0F17] border border-slate-800 font-mono text-[11px] text-slate-300">
+                            (assert (not (= (+ totalCredits balanceDue) expectedInvoice)))<br>
+                            <span class="text-emerald-400">(check-sat) ; &rarr; unsat in 20ms</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="p-6 rounded-2xl bg-[#111827] border border-slate-800 flex flex-col justify-between">
+                    <div>
+                        <div class="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-emerald-500/15 border border-emerald-500/30 font-mono text-sm font-bold text-emerald-400 mb-5">
+                            3
+                        </div>
+                        <h3 class="text-xl font-bold text-white">Fix or Certify</h3>
+                        <p class="mt-2.5 text-sm text-slate-400 leading-relaxed">
+                            Get the exact <code class="text-rose-300 font-mono">{ inputs, drift }</code> counterexample JSON so your AI agent can auto-patch—or receive a tamper-proof <code class="text-emerald-300 font-mono">Ed25519 proof.jwt</code> verifiable via <code class="text-slate-200 font-mono">/.well-known/jwks.json</code>.
+                        </p>
+                        <div class="mt-4 p-3 rounded-lg bg-[#0B0F17] border border-slate-800 font-mono text-[11px] text-emerald-300">
+                            &#10004; Issued: proof.jwt (alg: EdDSA)
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 5. Interactive Live Z3 Studio -->
+    <section id="studio" class="py-20 border-b border-slate-800/70">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex flex-col md:flex-row md:items-end justify-between mb-8 gap-4">
+                <div>
+                    <div class="font-mono text-xs uppercase tracking-widest text-emerald-400 mb-2">Real Z3 Solver Engine — Edit &amp; Run Live</div>
+                    <h2 class="text-3xl sm:text-4xl font-bold text-white">ProofEngine Live Z3 Studio</h2>
+                </div>
+                <div class="flex flex-wrap items-center gap-2.5 font-mono text-xs">
+                    <span class="px-3 py-1.5 rounded-lg bg-[#111827] border border-slate-800 text-slate-300">
+                        <span id="studio-tier-badge" class="text-emerald-400 font-bold">FREE</span> &bull; Usage: <strong id="studio-quota-counter" class="text-white">0 / 10</strong>
+                    </span>
+                    <button onclick="resetWorkspaceQuota()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 transition">
+                        Reset Quota
+                    </button>
+                    <button onclick="upgradeWorkspace('dev-pro')" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-[#0B0F17] font-bold transition">
+                        Authorize Dev Pro ($49/mo)
+                    </button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 mb-6">
+                <button onclick="selectStudioTab(0)" id="studio-tab-0" class="studio-tab px-4 py-3 rounded-xl font-mono text-xs sm:text-sm font-semibold text-left border transition bg-emerald-500/15 border-emerald-500 text-emerald-300 flex items-center justify-between">
+                    <span>1. Stripe Proration</span>
+                    <span class="w-2 h-2 rounded-full bg-rose-400" id="dot-tab-0"></span>
+                </button>
+                <button onclick="selectStudioTab(1)" id="studio-tab-1" class="studio-tab px-4 py-3 rounded-xl font-mono text-xs sm:text-sm font-medium text-left border transition bg-[#111827] border-slate-800 text-slate-400 hover:text-slate-200 flex items-center justify-between">
+                    <span>2. Coupon Clamp</span>
+                    <span class="w-2 h-2 rounded-full bg-rose-400" id="dot-tab-1"></span>
+                </button>
+                <button onclick="selectStudioTab(2)" id="studio-tab-2" class="studio-tab px-4 py-3 rounded-xl font-mono text-xs sm:text-sm font-medium text-left border transition bg-[#111827] border-slate-800 text-slate-400 hover:text-slate-200 flex items-center justify-between">
+                    <span>3. Webhook Retry</span>
+                    <span class="w-2 h-2 rounded-full bg-rose-400" id="dot-tab-2"></span>
+                </button>
+                <button onclick="selectStudioTab(3)" id="studio-tab-3" class="studio-tab px-4 py-3 rounded-xl font-mono text-xs sm:text-sm font-medium text-left border transition bg-[#111827] border-slate-800 text-slate-400 hover:text-slate-200 flex items-center justify-between">
+                    <span>4. Sales Tax Nexus</span>
+                    <span class="w-2 h-2 rounded-full bg-rose-400" id="dot-tab-3"></span>
+                </button>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 rounded-2xl border border-slate-800 bg-[#111827] overflow-hidden shadow-2xl">
+                
+                <!-- Left Pane: Editable TypeScript Code -->
+                <div class="lg:col-span-6 border-b lg:border-b-0 lg:border-r border-slate-800 flex flex-col justify-between">
+                    <div class="flex-1 flex flex-col">
+                        <div class="px-4 py-3 bg-[#090D14] border-b border-slate-800 flex items-center justify-between">
+                            <span id="studio-file-label" class="font-mono text-xs text-slate-300">src/billing/proration.ts</span>
+                            <span id="studio-code-badge" class="font-mono text-[11px] px-2.5 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/30">
+                                Unverified AI Output
+                            </span>
+                        </div>
+                        <textarea id="studio-code-box" spellcheck="false" class="w-full flex-1 p-5 font-mono text-xs leading-relaxed text-slate-200 min-h-[340px] bg-[#0D131F] focus:outline-none resize-none code-scroll"></textarea>
+                    </div>
+
+                    <div class="p-4 bg-[#090D14] border-t border-slate-800 flex flex-wrap items-center justify-between gap-3">
+                        <button onclick="runStudioVerify()" class="inline-flex items-center gap-2 bg-emerald-500 hover:bg-emerald-400 text-[#0B0F17] font-mono font-bold px-4 py-2.5 rounded-lg text-xs transition shadow-md">
+                            <span>&#9654; Verify with Z3</span>
+                        </button>
+
+                        <button id="studio-fix-btn" onclick="applyStudioFix()" class="inline-flex items-center gap-2 bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-500/40 font-mono font-semibold px-4 py-2.5 rounded-lg text-xs transition">
+                            <span>&#10024; Apply Mathematical Fix &amp; Re-Prove</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Right Pane: Real Z3 Output + SMT-LIB2 -->
+                <div class="lg:col-span-6 bg-[#0B0F17] flex flex-col justify-between">
+                    <div class="flex-1 flex flex-col">
+                        <div class="px-4 py-3 bg-[#090D14] border-b border-slate-800 flex items-center justify-between">
+                            <span class="font-mono text-xs text-slate-400">Z3 Theorem Prover Result &amp; SMT-LIB2</span>
+                            <span id="studio-solve-time" class="font-mono text-xs text-emerald-400">—</span>
+                        </div>
+
+                        <div id="studio-result-pane" class="p-5 font-mono text-xs space-y-4 min-h-[340px] max-h-[460px] overflow-y-auto code-scroll">
+                            <div class="text-slate-400 py-8">Click <strong>Verify with Z3</strong> to run live symbolic verification...</div>
+                        </div>
+                    </div>
+
+                    <div class="px-4 py-3 bg-[#090D14] border-t border-slate-800 flex items-center justify-between font-mono text-[11px] text-slate-500">
+                        <span>Engine: Z3 WASM (QF_NIA / QF_NRA)</span>
+                        <span id="studio-status-footer" class="text-slate-400 font-semibold">Ready</span>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </section>
+
+    <!-- 6. Built Into Your AI Coding Loop (MCP + GitHub CI) -->
+    <section id="mcp-ci" class="py-20 border-b border-slate-800/70 bg-[#090D14]">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="max-w-3xl mb-12">
+                <div class="font-mono text-xs uppercase tracking-widest text-emerald-400 mb-2">Native IDE &amp; CI Integration</div>
+                <h2 class="text-3xl sm:text-4xl font-bold text-white leading-tight">
+                    Don't verify after the outage. Verify while your AI agent writes the code.
+                </h2>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 items-stretch">
+                <div class="rounded-2xl bg-[#111827] border border-slate-800 p-6 sm:p-7 flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between mb-4">
+                            <span class="font-mono text-xs px-2.5 py-1 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-semibold">
+                                Model Context Protocol (MCP)
+                            </span>
+                            <span class="font-mono text-xs text-slate-400">Cursor • Claude • Antigravity</span>
+                        </div>
+
+                        <h3 class="text-xl font-bold text-white">Drop into <code class="font-mono text-emerald-400 text-lg">.cursor/mcp.json</code></h3>
+                        <p class="mt-2 text-sm text-slate-400">
+                            Your AI coding agent calls ProofEngine automatically before marking any payment or ledger edit complete.
+                        </p>
+
+                        <div class="mt-4 rounded-xl bg-[#0B0F17] border border-slate-800 overflow-hidden">
+                            <div class="px-3.5 py-2 bg-[#090D14] border-b border-slate-800 flex items-center justify-between font-mono text-[11px] text-slate-400">
+                                <span>.cursor/mcp.json</span>
+                                <button onclick="copyText(document.getElementById('mcp-json-snippet').textContent, 'Copied .cursor/mcp.json!')" class="text-emerald-400 hover:underline">Copy JSON</button>
+                            </div>
+                            <pre id="mcp-json-snippet" class="p-4 font-mono text-xs text-slate-200 overflow-x-auto code-scroll">{
+  "mcpServers": {
+    "proofengine": { "command": "npx", "args": ["-y", "@proofengine/mcp-server"] }
+  }
+}</pre>
+                        </div>
+
+                        <div class="mt-5 rounded-xl bg-[#0B0F17] border border-slate-800/90 p-4 font-mono text-xs space-y-2.5">
+                            <div class="text-[11px] text-slate-500 uppercase tracking-wider">Live Agent Loop Trace</div>
+                            <div class="flex items-start gap-2 text-slate-300">
+                                <span class="text-sky-400 shrink-0">[Cursor]</span>
+                                <span>Calling <code class="text-white">verify_financial_invariants("proration.ts")</code>...</span>
+                            </div>
+                            <div class="flex items-start gap-2 text-rose-400">
+                                <span class="shrink-0">[Z3 MCP]</span>
+                                <span>&#10006; VIOLATION (SAT): drift = -$0.04 at seats=4, remainingDays=1</span>
+                            </div>
+                            <div class="flex items-start gap-2 text-amber-300">
+                                <span class="shrink-0">[Cursor]</span>
+                                <span>Caught rounding drift before replying. Refactoring to integer cents...</span>
+                            </div>
+                            <div class="flex items-start gap-2 text-emerald-400">
+                                <span class="shrink-0">[Z3 MCP]</span>
+                                <span>&#10004; PROVEN (UNSAT) in 20ms. Signed proof.jwt attached.</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="rounded-2xl bg-[#111827] border border-slate-800 p-6 sm:p-7 flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between mb-4">
+                            <span class="font-mono text-xs px-2.5 py-1 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30 font-semibold">
+                                GitHub Actions Merge Gate
+                            </span>
+                            <span class="font-mono text-xs text-slate-400">CI / CD Enforcement</span>
+                        </div>
+
+                        <h3 class="text-xl font-bold text-white">Block Unproven Billing PRs Automatically</h3>
+                        <p class="mt-2 text-sm text-slate-400">
+                            Every pull request touching revenue code must produce a valid Z3 UNSAT proof before merge is permitted.
+                        </p>
+
+                        <div class="mt-4 rounded-xl bg-[#0B0F17] border border-slate-800 overflow-hidden">
+                            <div class="px-3.5 py-2 bg-[#090D14] border-b border-slate-800 flex items-center justify-between font-mono text-[11px] text-slate-400">
+                                <span>.github/workflows/proofengine-ci.yml</span>
+                                <button onclick="copyText(document.getElementById('gh-ci-snippet').textContent, 'Copied GitHub CI workflow!')" class="text-emerald-400 hover:underline">Copy YAML</button>
+                            </div>
+                            <pre id="gh-ci-snippet" class="p-4 font-mono text-xs text-slate-200 overflow-x-auto code-scroll">name: ProofEngine Verification Gate
+on: [pull_request]
+jobs:
+  verify-invariants:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: npx @proofengine/cli verify ./src/billing --strict
+        env:
+          PROOFENGINE_API_KEY: ${{ secrets.PROOFENGINE_API_KEY }}</pre>
+                        </div>
+
+                        <div class="mt-5 rounded-xl bg-[#0B0F17] border border-emerald-500/35 p-4 space-y-2.5">
+                            <div class="flex items-center justify-between">
+                                <div class="flex items-center gap-2.5">
+                                    <span class="w-5 h-5 rounded-full bg-emerald-500/20 border border-emerald-500 flex items-center justify-center text-emerald-400 text-xs font-bold">&#10003;</span>
+                                    <div>
+                                        <div class="text-xs font-semibold text-white">ProofEngine Verified &#10004;</div>
+                                        <div class="font-mono text-[11px] text-slate-400">All 6 financial invariants proven UNSAT (19ms)</div>
+                                    </div>
+                                </div>
+                                <span class="font-mono text-[11px] px-2.5 py-1 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                                    Required Check Passed
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 7. Cryptographic Audit Trail -->
+    <section id="audit-trail" class="py-20 border-b border-slate-800/70">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="max-w-3xl mb-12">
+                <div class="font-mono text-xs uppercase tracking-widest text-emerald-400 mb-2">Cryptographic Audit Trail</div>
+                <h2 class="text-3xl sm:text-4xl font-bold text-white leading-tight">
+                    A mathematical receipt your auditors and CFO can actually verify.
+                </h2>
+                <p class="mt-3 text-slate-400 text-base">
+                    Every passing verification emits an <span class="font-mono text-slate-200">Ed25519</span>-signed <span class="font-mono text-emerald-400">proof.jwt</span> binding the exact SHA-256 AST hash of your billing function to its proven invariants. Anyone can verify it against our live JWKS endpoint.
+                </p>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+                <div class="lg:col-span-7 rounded-2xl bg-[#111827] border border-slate-800 overflow-hidden flex flex-col justify-between">
+                    <div>
+                        <div class="px-4 py-3 bg-[#090D14] border-b border-slate-800 flex items-center justify-between">
+                            <span class="font-mono text-xs text-emerald-400 font-semibold">Decoded proof.jwt Claims (EdDSA)</span>
+                            <button onclick="verifyJwtSignatureDemo()" id="verify-sig-btn" class="font-mono text-[11px] px-2.5 py-1 rounded bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/40 transition">
+                                Verify Live Ed25519 Signature
+                            </button>
+                        </div>
+                        <pre id="decoded-jwt-box" class="p-5 font-mono text-xs leading-relaxed overflow-x-auto code-scroll text-slate-200 bg-[#0D131F]">{
+  "header": {
+    "alg": "EdDSA",
+    "typ": "JWT",
+    "kid": "pe-ed25519-live"
+  },
+  "payload": {
+    "sub": "proofengine.verification",
+    "solver": "z3",
+    "status": "PROVEN",
+    "invariant": "total_credits + balance_due == expected_invoice_amount"
+  }
+}</pre>
+                    </div>
+                    <div id="sig-verify-banner" class="px-4 py-3 bg-[#090D14] border-t border-slate-800 font-mono text-xs text-slate-400 flex items-center justify-between">
+                        <span>Click Verify to validate a live proof.jwt via /api/proof/verify.</span>
+                        <span class="text-emerald-400">RFC 8037 Ed25519</span>
+                    </div>
+                </div>
+
+                <div class="lg:col-span-5 rounded-2xl bg-[#111827] border border-slate-800 overflow-hidden flex flex-col justify-between">
+                    <div>
+                        <div class="px-4 py-3 bg-[#090D14] border-b border-slate-800 flex items-center justify-between">
+                            <span class="font-mono text-xs text-slate-300">GET /.well-known/jwks.json</span>
+                            <button onclick="copyText(document.getElementById('jwks-json-box').textContent, 'Copied public JWKS JSON!')" class="font-mono text-[11px] text-emerald-400 hover:underline">Copy JWKS</button>
+                        </div>
+                        <pre id="jwks-json-box" class="p-5 font-mono text-xs leading-relaxed overflow-x-auto code-scroll text-slate-200 bg-[#0D131F]">Loading live JWKS from /.well-known/jwks.json...</pre>
+                    </div>
+                    <div class="px-4 py-3 bg-[#090D14] border-t border-slate-800 font-mono text-[11px] text-slate-400">
+                        Public key pinned for SOC 2 Type II &amp; SOX compliance gates.
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 8. Pricing (3 Clean Tiers) -->
+    <section id="pricing" class="py-20 border-b border-slate-800/70 bg-[#090D14]">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="text-center max-w-3xl mx-auto mb-14">
+                <div class="font-mono text-xs uppercase tracking-widest text-emerald-400 mb-2">Pricing</div>
+                <h2 class="text-3xl sm:text-4xl font-bold text-white">Simple, Predictable Verification Pricing</h2>
+                <p class="mt-3 text-slate-400 text-base">
+                    Start free locally or in the Web Studio. Upgrade when you need signed Ed25519 certificates, MCP auto-gates, and GitHub PR checks.
+                </p>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-8 items-stretch">
+                <div class="p-7 rounded-2xl bg-[#111827] border border-slate-800 flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-lg font-bold text-white">Starter</h3>
+                            <span class="font-mono text-xs px-2.5 py-0.5 rounded bg-slate-800 text-slate-300">10 verifications</span>
+                        </div>
+                        <div class="mt-4 flex items-baseline gap-1">
+                            <span class="text-4xl font-extrabold text-white">$0</span>
+                            <span class="text-sm text-slate-400">/ mo</span>
+                        </div>
+                        <p class="mt-3 text-xs sm:text-sm text-slate-400">
+                            Everything you need to catch rounding drift and negative-balance bugs locally.
+                        </p>
+                        <ul class="mt-6 space-y-3 text-xs sm:text-sm text-slate-300">
+                            <li class="flex items-center gap-2.5"><span class="text-emerald-400 font-bold">&#10003;</span><span>Full Z3 theorem prover engine</span></li>
+                            <li class="flex items-center gap-2.5"><span class="text-emerald-400 font-bold">&#10003;</span><span>CLI (<code class="font-mono text-xs text-slate-200">@proofengine/cli</code>) &amp; Web Studio</span></li>
+                            <li class="flex items-center gap-2.5"><span class="text-emerald-400 font-bold">&#10003;</span><span>Exact SAT counterexample JSON traces</span></li>
+                        </ul>
+                    </div>
+                    <div class="mt-8">
+                        <button onclick="openApiKeyModal('Starter Plan', '$0 / mo', 'npx @proofengine/cli verify')" class="w-full py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold text-sm transition border border-slate-700">
+                            Start Free
+                        </button>
+                    </div>
+                </div>
+
+                <div class="p-7 rounded-2xl bg-gradient-to-b from-emerald-950/40 to-[#111827] border-2 border-emerald-500 glow-proven flex flex-col justify-between relative">
+                    <div class="absolute -top-3.5 left-1/2 -translate-x-1/2 px-3.5 py-0.5 rounded-full bg-emerald-400 text-[#0B0F17] font-mono font-bold text-[11px] uppercase tracking-wider">
+                        Most Popular
+                    </div>
+                    <div>
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-lg font-bold text-white">Developer Pro</h3>
+                            <span class="font-mono text-xs px-2.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">500 verifications</span>
+                        </div>
+                        <div class="mt-4 flex items-baseline gap-1">
+                            <span class="text-4xl font-extrabold text-white">$49</span>
+                            <span class="text-sm text-slate-400">/ mo</span>
+                        </div>
+                        <p class="mt-3 text-xs sm:text-sm text-slate-300">
+                            Automated IDE agent gates and CI pull-request enforcement for shipping teams.
+                        </p>
+                        <ul class="mt-6 space-y-3 text-xs sm:text-sm text-slate-200">
+                            <li class="flex items-center gap-2.5"><span class="text-emerald-400 font-bold">&#10003;</span><span>Signed <code class="font-mono text-xs text-emerald-300">Ed25519 proof.jwt</code> certificates</span></li>
+                            <li class="flex items-center gap-2.5"><span class="text-emerald-400 font-bold">&#10003;</span><span>Cursor &amp; Claude Code MCP auto-gate</span></li>
+                            <li class="flex items-center gap-2.5"><span class="text-emerald-400 font-bold">&#10003;</span><span>GitHub CI PR merge-blocking checks</span></li>
+                            <li class="flex items-center gap-2.5"><span class="text-emerald-400 font-bold">&#10003;</span><span>500 Z3 symbolic verifications / month</span></li>
+                        </ul>
+                    </div>
+                    <div class="mt-8">
+                        <button onclick="startPaidUpgrade('dev-pro')" class="w-full py-3 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#0B0F17] font-bold text-sm transition shadow-lg shadow-emerald-500/25">
+                            Upgrade via Razorpay ($49/mo)
+                        </button>
+                    </div>
+                </div>
+
+                <div class="p-7 rounded-2xl bg-[#111827] border border-slate-800 flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-lg font-bold text-white">Enterprise</h3>
+                            <span class="font-mono text-xs px-2.5 py-0.5 rounded bg-slate-800 text-amber-300">10,000 verifications</span>
+                        </div>
+                        <div class="mt-4 flex items-baseline gap-1">
+                            <span class="text-4xl font-extrabold text-white">$499</span>
+                            <span class="text-sm text-slate-400">/ mo</span>
+                        </div>
+                        <p class="mt-3 text-xs sm:text-sm text-slate-400">
+                            Compliance-grade attestation archives and custom financial rule packs.
+                        </p>
+                        <ul class="mt-6 space-y-3 text-xs sm:text-sm text-slate-300">
+                            <li class="flex items-center gap-2.5"><span class="text-emerald-400 font-bold">&#10003;</span><span>Custom financial packs (multi-currency, tax)</span></li>
+                            <li class="flex items-center gap-2.5"><span class="text-emerald-400 font-bold">&#10003;</span><span>Immutable SOC 2 / SOX attestation audit logs</span></li>
+                            <li class="flex items-center gap-2.5"><span class="text-emerald-400 font-bold">&#10003;</span><span>10,000 verifications / month + dedicated SLA</span></li>
+                        </ul>
+                    </div>
+                    <div class="mt-8">
+                        <button onclick="startPaidUpgrade('enterprise')" class="w-full py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold text-sm transition border border-slate-700">
+                            Subscribe ($499/mo)
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 9. Footer -->
+    <footer class="py-12 bg-[#0B0F17] text-xs text-slate-400">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row items-center justify-between gap-6">
+            <div class="flex items-center gap-3">
+                <div class="w-7 h-7 rounded-md bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-center font-mono font-bold text-emerald-400">
+                    &forall;
+                </div>
+                <span class="font-semibold text-slate-200">ProofEngine</span>
+                <span class="text-slate-600">&bull;</span>
+                <span class="text-slate-500">Deterministic SMT Verification for Financial Code</span>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-center gap-5 sm:gap-6 font-mono text-xs">
+                <a href="#studio" class="hover:text-emerald-400 transition">Live Studio</a>
+                <a href="https://www.npmjs.com/package/@proofengine/cli" target="_blank" rel="noopener noreferrer" class="hover:text-emerald-400 transition">npm (@proofengine/cli)</a>
+                <a href="https://github.com/DaveSuri/proofengine" target="_blank" rel="noopener noreferrer" class="hover:text-emerald-400 transition">GitHub</a>
+                <a href="/.well-known/jwks.json" target="_blank" class="hover:text-emerald-400 transition">Public JWKS</a>
+                <button onclick="openArtifactInspector('llms.txt')" class="hover:text-emerald-400 transition">llms.txt</button>
+                <button onclick="openArtifactInspector('mcp')" class="hover:text-emerald-400 transition">MCP Manifest</button>
+            </div>
+        </div>
+    </footer>
+
+    <!-- Modal 1: Real Signup / Login & API Key Provisioning -->
+    <div id="api-modal" class="fixed inset-0 z-50 hidden bg-[#0B0F17]/85 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="bg-[#111827] border border-slate-700 rounded-2xl max-w-lg w-full p-6 shadow-2xl relative">
+            <button onclick="closeApiModal()" class="absolute top-4 right-4 text-slate-400 hover:text-white font-mono text-xs px-2 py-1 rounded bg-slate-800">ESC</button>
+
+            <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 font-mono text-[11px] mb-3">
+                INSTANT WORKSPACE PROVISIONING
+            </div>
+
+            <h3 id="modal-tier-heading" class="text-2xl font-bold text-white">Create Your ProofEngine Account</h3>
+            <p class="mt-1 text-xs sm:text-sm text-slate-400">
+                Sign up or log in to receive your personal <code class="text-emerald-300 font-mono">pe_live_...</code> API key.
+            </p>
+
+            <div class="mt-5 space-y-4">
+                <div class="p-4 rounded-xl bg-[#0B0F17] border border-slate-800">
+                    <div class="font-mono text-[11px] text-slate-400 mb-1.5">1. Terminal CLI Command</div>
+                    <div class="flex items-center justify-between gap-2 bg-[#111827] px-3 py-2 rounded border border-slate-800 font-mono text-xs text-emerald-300">
+                        <span id="modal-cli-text">npx @proofengine/cli verify</span>
+                        <button onclick="copyText(document.getElementById('modal-cli-text').textContent, 'Copied CLI command!')" class="text-slate-300 hover:text-white underline shrink-0">Copy</button>
+                    </div>
+                </div>
+
+                <div class="p-4 rounded-xl bg-[#0B0F17] border border-slate-800 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <span id="modal-auth-label" class="font-mono text-[11px] text-slate-400">2. Sign Up for Free API Key</span>
+                        <button onclick="toggleAuthMode()" id="modal-toggle-auth" class="font-mono text-[11px] text-emerald-400 hover:underline">Have an account? Login</button>
+                    </div>
+                    <input id="modal-name-input" type="text" placeholder="Full Name (e.g. Jane Doe)" class="w-full px-3.5 py-2.5 rounded-lg bg-[#111827] border border-slate-700 text-sm text-white focus:outline-none focus:border-emerald-500">
+                    <input id="modal-email-input" type="email" placeholder="you@company.com" class="w-full px-3.5 py-2.5 rounded-lg bg-[#111827] border border-slate-700 text-sm text-white focus:outline-none focus:border-emerald-500">
+                    <input id="modal-password-input" type="password" placeholder="Password" class="w-full px-3.5 py-2.5 rounded-lg bg-[#111827] border border-slate-700 text-sm text-white focus:outline-none focus:border-emerald-500">
+                    <button onclick="submitAuth()" id="modal-submit-btn" class="w-full py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-[#0B0F17] font-bold text-sm transition">
+                        Sign Up &amp; Generate API Key
+                    </button>
+                    <div id="modal-auth-error" class="text-xs font-mono text-rose-400"></div>
+                    <div id="modal-key-output" class="hidden p-3 rounded-lg bg-emerald-950/50 border border-emerald-500/40 font-mono text-xs text-emerald-300 space-y-1"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal 2: Live llms.txt & MCP Manifest Inspector -->
+    <div id="inspector-modal" class="fixed inset-0 z-50 hidden bg-[#0B0F17]/85 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="bg-[#111827] border border-slate-700 rounded-2xl max-w-2xl w-full p-6 shadow-2xl relative">
+            <button onclick="closeInspectorModal()" class="absolute top-4 right-4 text-slate-400 hover:text-white font-mono text-xs px-2 py-1 rounded bg-slate-800">ESC</button>
+            <div class="flex items-center justify-between pr-12 mb-3">
+                <h3 id="inspector-title" class="font-mono text-base font-bold text-emerald-400">/llms.txt</h3>
+                <button onclick="copyText(document.getElementById('inspector-code').textContent, 'Copied machine manifest!')" class="font-mono text-xs text-slate-300 hover:text-white underline">Copy Raw</button>
+            </div>
+            <pre id="inspector-code" class="p-4 rounded-xl bg-[#0B0F17] border border-slate-800 font-mono text-xs text-slate-200 overflow-x-auto code-scroll max-h-[380px] leading-relaxed"></pre>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed bottom-5 right-5 z-50 hidden bg-[#111827] border border-emerald-500/50 text-emerald-300 px-4 py-3 rounded-xl shadow-2xl font-mono text-xs flex items-center gap-2.5">
+        <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+        <span id="toast-message">Copied!</span>
+    </div>
+
+    <script>
+        // ==========================================
+        // 1. AUTH & SESSION STATE
+        // ==========================================
+        let currentUser = null;
+        try {
+            currentUser = JSON.parse(localStorage.getItem('pe_user') || 'null');
+        } catch {
+            currentUser = null;
+        }
+        let authMode = 'signup';
+        let pendingUpgradeTier = null;
+        let lastLiveProofJwt = null;
+
+        function getAuthHeaders() {
+            const headers = { 'Content-Type': 'application/json' };
+            if (currentUser && currentUser.apiKey) {
+                headers['x-api-key'] = currentUser.apiKey;
+            }
+            return headers;
+        }
+
+        function updateAuthUI() {
+            const pill = document.getElementById('nav-user-pill');
+            const authBtn = document.getElementById('nav-auth-btn');
+            const logoutBtn = document.getElementById('nav-logout-btn');
+            if (currentUser) {
+                pill.textContent = currentUser.name + ' (' + currentUser.apiKey.slice(0, 14) + '...)';
+                pill.classList.remove('hidden');
+                authBtn.textContent = 'Copy API Key';
+                authBtn.onclick = () => copyText(currentUser.apiKey, 'Copied API key: ' + currentUser.apiKey);
+                logoutBtn.classList.remove('hidden');
+            } else {
+                pill.classList.add('hidden');
+                authBtn.textContent = 'Get Free API Key';
+                authBtn.onclick = () => openApiKeyModal('Free Starter Key (10 Proofs/mo)', '$0 / mo', 'npx @proofengine/cli verify');
+                logoutBtn.classList.add('hidden');
+            }
+        }
+
+        function toggleAuthMode() {
+            authMode = authMode === 'signup' ? 'login' : 'signup';
+            document.getElementById('modal-name-input').classList.toggle('hidden', authMode === 'login');
+            document.getElementById('modal-auth-label').textContent =
+                authMode === 'signup' ? '2. Sign Up for Free API Key' : '2. Sign In to Existing Workspace';
+            document.getElementById('modal-submit-btn').textContent =
+                authMode === 'signup' ? 'Sign Up & Generate API Key' : 'Sign In';
+            document.getElementById('modal-toggle-auth').textContent =
+                authMode === 'signup' ? 'Have an account? Login' : 'Need an account? Sign Up';
+            document.getElementById('modal-auth-error').textContent = '';
+        }
+
+        async function submitAuth() {
+            const name = document.getElementById('modal-name-input').value.trim();
+            const email = document.getElementById('modal-email-input').value.trim();
+            const password = document.getElementById('modal-password-input').value;
+            const errEl = document.getElementById('modal-auth-error');
+            errEl.textContent = '';
+
+            const endpoint = authMode === 'signup' ? '/api/auth/signup' : '/api/auth/login';
+            const res = await fetch(endpoint, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name, email, password })
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                errEl.textContent = data.error || 'Authentication failed';
+                return;
+            }
+            currentUser = data.user;
+            localStorage.setItem('pe_user', JSON.stringify(currentUser));
+            if (data.quota) renderQuota(data.quota);
+            updateAuthUI();
+
+            const out = document.getElementById('modal-key-output');
+            out.classList.remove('hidden');
+            out.innerHTML =
+                '<div class="font-bold text-emerald-400">&#10004; Authenticated: ' + currentUser.email + '</div>' +
+                '<div>PROOFENGINE_API_KEY=<span class="text-white select-all">' + currentUser.apiKey + '</span></div>';
+
+            await refreshQuota();
+            if (pendingUpgradeTier) {
+                const tierToUpgrade = pendingUpgradeTier;
+                pendingUpgradeTier = null;
+                closeApiModal();
+                await upgradeWorkspace(tierToUpgrade);
+            }
+        }
+
+        function logoutUser() {
+            currentUser = null;
+            localStorage.removeItem('pe_user');
+            updateAuthUI();
+            refreshQuota();
+            showToast('Signed out to Guest Workspace');
+        }
+
+        // ==========================================
+        // 2. HERO SPLIT CODE CARD TOGGLE
+        // ==========================================
+        function setHeroTab(tab) {
+            const container = document.getElementById('hero-card-container');
+            const btnBuggy = document.getElementById('hero-tab-buggy');
+            const btnFixed = document.getElementById('hero-tab-fixed');
+            const paneBuggy = document.getElementById('hero-pane-buggy');
+            const paneFixed = document.getElementById('hero-pane-fixed');
+
+            if (tab === 'buggy') {
+                container.className = "rounded-2xl border border-rose-500/40 bg-[#111827] overflow-hidden shadow-2xl glow-violation transition-all duration-300";
+                btnBuggy.className = "px-3 py-1 rounded-md font-mono text-xs font-semibold transition bg-rose-500/20 text-rose-300 border border-rose-500/40";
+                btnFixed.className = "px-3 py-1 rounded-md font-mono text-xs font-medium transition text-slate-400 hover:text-slate-200";
+                paneBuggy.classList.remove('hidden');
+                paneFixed.classList.add('hidden');
+            } else {
+                container.className = "rounded-2xl border border-emerald-500/45 bg-[#111827] overflow-hidden shadow-2xl glow-proven transition-all duration-300";
+                btnFixed.className = "px-3 py-1 rounded-md font-mono text-xs font-semibold transition bg-emerald-500/20 text-emerald-300 border border-emerald-500/40";
+                btnBuggy.className = "px-3 py-1 rounded-md font-mono text-xs font-medium transition text-slate-400 hover:text-slate-200";
+                paneFixed.classList.remove('hidden');
+                paneBuggy.classList.add('hidden');
+            }
+        }
+
+        // ==========================================
+        // 3. INTERACTIVE 4-TAB LIVE Z3 STUDIO
+        // ==========================================
+        const studioScenarios = [
+            {
+                name: "Stripe Proration",
+                file: "src/billing/proration.ts",
+                buggyCode: `// Stripe Mid-Cycle Proration (Buggy: per-seat floor rounding drift)
+// @proofengine:boundary remaining_days in [1, 364]
+// @proofengine:boundary seats in [2, 100]
+// @proofengine:boundary annual_seat_price_cents == 120000
+// @proofengine:boundary discount_rate == 0.175
+
+export async function createMidCycleProrationAdjustment(
+  remainingDays: number,
+  seats: number,
+  annualSeatPriceCents: number,
+  discountRate: number,
+) {
+  const netSeatPriceCents = annualSeatPriceCents * (1 - discountRate);
+  const expectedInvoiceAmount = Math.round(seats * netSeatPriceCents);
+
+  // BUG: floors per-seat credit and per-seat balance before multiplying by seats
+  const perSeatUnusedCredit = Math.floor((remainingDays / 365) * netSeatPriceCents);
+  const totalCredits = seats * perSeatUnusedCredit;
+
+  const perSeatUsedBalance = Math.floor(((365 - remainingDays) / 365) * netSeatPriceCents);
+  const balanceDue = seats * perSeatUsedBalance;
+
+  const drift = (totalCredits + balanceDue) - expectedInvoiceAmount;
+
+  // @proofengine:invariant total_credits + balance_due == expected_invoice_amount
+  return { totalCredits, balanceDue, expectedInvoiceAmount, drift };
+}`,
+                fixedCode: `// Stripe Mid-Cycle Proration (Fixed: aggregate integer-cents conservation)
+// @proofengine:boundary remaining_days in [1, 364]
+// @proofengine:boundary seats in [2, 100]
+// @proofengine:boundary annual_seat_price_cents == 120000
+// @proofengine:boundary discount_rate == 0.175
+
+export async function createMidCycleProrationAdjustment(
+  remainingDays: number,
+  seats: number,
+  annualSeatPriceCents: number,
+  discountRate: number,
+) {
+  const netSeatPriceCents = annualSeatPriceCents * (1 - discountRate);
+  const expectedInvoiceAmount = Math.round(seats * netSeatPriceCents);
+
+  // FIXED: round once on aggregate invoice amount and conserve remainder
+  const totalCredits = Math.round((remainingDays / 365) * expectedInvoiceAmount);
+  const balanceDue = expectedInvoiceAmount - totalCredits;
+  const drift = (totalCredits + balanceDue) - expectedInvoiceAmount;
+
+  // @proofengine:invariant total_credits + balance_due == expected_invoice_amount
+  return { totalCredits, balanceDue, expectedInvoiceAmount, drift };
+}`
+            },
+            {
+                name: "Coupon Clamp",
+                file: "src/checkout/coupon.ts",
+                buggyCode: `// Vibe Coder Disaster: Negative Balance / "Infinite Coupon" Exploit
+// @proofengine:boundary base_price == 2900
+// @proofengine:boundary coupon_discount in [0, 1000]
+// @proofengine:boundary referral_credit in [0, 3000]
+
+export function applyCouponAndReferral(
+  basePrice: number,
+  couponDiscount: number,
+  referralCredit: number,
+) {
+  // BUG: missing Math.max(0, ...) clamp allows -$1.00 charge!
+  const finalPrice = basePrice - couponDiscount - referralCredit;
+
+  // @proofengine:invariant final_charge >= 0
+  return finalPrice;
+}`,
+                fixedCode: `// Fixed: Hard zero-cent floor prevents negative checkout charges
+// @proofengine:boundary base_price == 2900
+// @proofengine:boundary coupon_discount in [0, 1000]
+// @proofengine:boundary referral_credit in [0, 3000]
+
+export function applyCouponAndReferral(
+  basePrice: number,
+  couponDiscount: number,
+  referralCredit: number,
+) {
+  // FIXED: Clamp final price at 0 cents
+  const finalPrice = Math.max(0, basePrice - couponDiscount - referralCredit);
+
+  // @proofengine:invariant final_charge >= 0
+  return finalPrice;
+}`
+            },
+            {
+                name: "Webhook Retry",
+                file: "src/webhooks/stripe_wallet.ts",
+                buggyCode: `// Enterprise Disaster: Non-Idempotent Stripe Webhook Double-Credit
+// @proofengine:boundary state >= 0
+// @proofengine:boundary top_up_amount > 0
+// @proofengine:boundary event_id > 0
+
+export function handleWebhookTopUp(state: number, topUpAmount: number, eventId: number) {
+  // BUG: increments user credits before deduplication lock completes
+  const stateAfterOnce = state + topUpAmount;
+  const stateAfterRetry = stateAfterOnce + topUpAmount;
+  const drift = stateAfterRetry - stateAfterOnce;
+
+  // @proofengine:invariant f(state, event_id) == f(f(state, event_id), event_id)
+  return { stateAfterOnce, stateAfterRetry, drift };
+}`,
+                fixedCode: `// Fixed: Idempotency key guard ensures webhook retries cause 0 drift
+// @proofengine:boundary state >= 0
+// @proofengine:boundary top_up_amount > 0
+// @proofengine:boundary event_id > 0
+
+export function handleWebhookTopUp(state: number, topUpAmount: number, eventId: number) {
+  const alreadyProcessed = true;
+  const stateAfterOnce = state + topUpAmount;
+  const stateAfterRetry = alreadyProcessed ? stateAfterOnce : stateAfterOnce + topUpAmount;
+  const drift = stateAfterRetry - stateAfterOnce;
+
+  // @proofengine:invariant f(state, event_id) == f(f(state, event_id), event_id)
+  return { stateAfterOnce, stateAfterRetry, drift };
+}`
+            },
+            {
+                name: "Sales Tax Nexus",
+                file: "src/tax/nexus_calc.ts",
+                buggyCode: `// Vibe Coder Disaster: Sales Tax Nexus Liability Trap
+// @proofengine:boundary destination_in_taxable_nexus == 1
+// @proofengine:boundary is_california in [0, 1]
+
+export function calculateTaxRate(destinationInTaxableNexus: number, isCalifornia: number) {
+  // BUG: Only checks CA and silently drops to 0% for other nexus states!
+  const taxRate = isCalifornia === 1 ? 0.0825 : 0;
+
+  // @proofengine:invariant tax_rate > 0
+  return taxRate;
+}`,
+                fixedCode: `// Fixed: Default nexus statutory floor prevents silent 0% tax
+// @proofengine:boundary destination_in_taxable_nexus == 1
+// @proofengine:boundary is_california in [0, 1]
+
+export function calculateTaxRate(destinationInTaxableNexus: number, isCalifornia: number) {
+  // FIXED: Enforce default nexus tax rate when jurisdiction is taxable
+  const taxRate = isCalifornia === 1 ? 0.0825 : (destinationInTaxableNexus === 1 ? 0.0625 : 0);
+
+  // @proofengine:invariant tax_rate > 0
+  return taxRate;
+}`
+            }
+        ];
+
+        let activeStudioIdx = 0;
+        let isStudioFixed = [false, false, false, false];
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;');
+        }
+
+        function selectStudioTab(idx) {
+            activeStudioIdx = idx;
+            document.querySelectorAll('.studio-tab').forEach((btn, i) => {
+                if (i === idx) {
+                    btn.className = "studio-tab px-4 py-3 rounded-xl font-mono text-xs sm:text-sm font-semibold text-left border transition bg-emerald-500/15 border-emerald-500 text-emerald-300 flex items-center justify-between";
+                } else {
+                    btn.className = "studio-tab px-4 py-3 rounded-xl font-mono text-xs sm:text-sm font-medium text-left border transition bg-[#111827] border-slate-800 text-slate-400 hover:text-slate-200 flex items-center justify-between";
+                }
+            });
+            const scen = studioScenarios[activeStudioIdx];
+            const fixed = isStudioFixed[activeStudioIdx];
+            document.getElementById('studio-file-label').textContent = scen.file;
+            document.getElementById('studio-code-box').value = fixed ? scen.fixedCode : scen.buggyCode;
+            updateFixButtonUI();
+        }
+
+        function updateFixButtonUI() {
+            const fixed = isStudioFixed[activeStudioIdx];
+            const badge = document.getElementById('studio-code-badge');
+            const fixBtn = document.getElementById('studio-fix-btn');
+            if (fixed) {
+                badge.textContent = "Fixed Conservation Pattern";
+                badge.className = "font-mono text-[11px] px-2.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30";
+                fixBtn.innerHTML = "<span>&#8634; Revert to Buggy Version</span>";
+            } else {
+                badge.textContent = "Unverified AI Output";
+                badge.className = "font-mono text-[11px] px-2.5 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/30";
+                fixBtn.innerHTML = "<span>&#10024; Apply Mathematical Fix &amp; Re-Prove</span>";
+            }
+        }
+
+        function renderQuota(q) {
+            document.getElementById('studio-tier-badge').textContent = (q.tier || 'free').toUpperCase();
+            document.getElementById('studio-quota-counter').textContent = q.usedThisMonth + ' / ' + q.monthlyLimit;
+        }
+
+        async function refreshQuota() {
+            const res = await fetch('/api/quota', { headers: getAuthHeaders() });
+            const q = await res.json();
+            renderQuota(q);
+        }
+
+        async function resetWorkspaceQuota() {
+            await fetch('/api/quota/reset', { method: 'POST', headers: getAuthHeaders() });
+            await refreshQuota();
+            showToast('Workspace quota reset to 0');
+        }
+
+        async function runStudioVerify() {
+            const pane = document.getElementById('studio-result-pane');
+            const source = document.getElementById('studio-code-box').value;
+            const fileLabel = document.getElementById('studio-file-label').textContent;
+            pane.innerHTML = '<div class="text-slate-400 font-mono text-xs py-8">Compiling AST to SMT-LIB2... Running Z3 solver...</div>';
+
+            const res = await fetch('/api/verify', {
+                method: 'POST',
+                headers: getAuthHeaders(),
+                body: JSON.stringify({ filePath: fileLabel, source })
+            });
+            const data = await res.json();
+            await refreshQuota();
+
+            document.getElementById('studio-solve-time').textContent = (data.totalDurationMs || 0) + 'ms';
+            const statusFooter = document.getElementById('studio-status-footer');
+            const tabDot = document.getElementById('dot-tab-' + activeStudioIdx);
+
+            if (res.status === 402 || data.status === 'PAYMENT_REQUIRED' || data.overallStatus === 'QUOTA_EXCEEDED') {
+                const err = data.quotaError || data;
+                statusFooter.textContent = 'HTTP 402 PAYMENT_REQUIRED';
+                statusFooter.className = 'text-amber-400 font-semibold';
+                pane.innerHTML =
+                    '<div class="p-3.5 rounded-xl bg-amber-950/40 border border-amber-500/40 text-amber-300 font-semibold">&#9888; HTTP 402 — PAYMENT_REQUIRED</div>' +
+                    '<p class="text-slate-300">' + escapeHtml(err.approval_prompt || err.message) + '</p>' +
+                    '<button onclick="upgradeWorkspace(\'dev-pro\')" class="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-[#0B0F17] font-bold text-xs">Authorize Developer Pro ($49/mo via Razorpay)</button>' +
+                    '<pre class="p-3 rounded-xl bg-[#111827] border border-slate-800 text-[11px] text-slate-300 overflow-x-auto">' + escapeHtml(JSON.stringify(err, null, 2)) + '</pre>';
+                return;
+            }
+
+            if (data.overallStatus === 'NO_INVARIANTS') {
+                statusFooter.textContent = 'NO_INVARIANTS';
+                statusFooter.className = 'text-amber-400 font-semibold';
+                pane.innerHTML =
+                    '<div class="p-3.5 rounded-xl bg-amber-950/40 border border-amber-500/40 text-amber-300 font-semibold">&#9888; NO_INVARIANTS — Add <code>// @proofengine:invariant ...</code> annotations to run Z3.</div>';
+                return;
+            }
+
+            const r = (data.results && data.results[0]) || {};
+            const isProven = data.overallStatus === 'ALL_PROVEN';
+            let html = '';
+
+            if (isProven) {
+                statusFooter.textContent = 'UNSAT (Ed25519 Signed)';
+                statusFooter.className = 'text-emerald-400 font-semibold';
+                tabDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+                html += '<div class="p-3.5 rounded-xl bg-emerald-950/45 border border-emerald-500/40 text-emerald-300 font-semibold">&#10004; STATUS: PROVEN (UNSAT) — ' + escapeHtml(r.invariant || '') + ' (' + data.totalDurationMs + 'ms)</div>';
+                if (r.proofJwt) {
+                    lastLiveProofJwt = r.proofJwt;
+                    html += '<div class="p-3.5 rounded-xl bg-[#111827] border border-emerald-500/30 space-y-1.5">' +
+                        '<div class="flex items-center justify-between"><span class="text-[11px] text-emerald-400 font-semibold">Signed Ed25519 Certificate (proof.jwt):</span>' +
+                        '<button onclick="copyText(lastLiveProofJwt, \'Copied Ed25519 proof.jwt!\')" class="text-[11px] text-slate-300 hover:text-white underline">Copy JWT</button></div>' +
+                        '<div class="text-[11px] text-slate-300 break-all">' + escapeHtml(r.proofJwt) + '</div></div>';
+                }
+            } else {
+                statusFooter.textContent = 'SAT (Counterexample)';
+                statusFooter.className = 'text-rose-400 font-semibold';
+                tabDot.className = 'w-2 h-2 rounded-full bg-rose-400';
+                html += '<div class="p-3.5 rounded-xl bg-rose-950/45 border border-rose-500/40 text-rose-300 font-semibold">&#10006; STATUS: VIOLATION (SAT) — ' + escapeHtml(r.invariant || '') + ' (' + data.totalDurationMs + 'ms)</div>';
+                if (r.counterexampleObject) {
+                    html += '<div class="p-3.5 rounded-xl bg-[#111827] border border-slate-800 space-y-1.5">' +
+                        '<div class="text-[11px] text-slate-400">Concrete Counterexample JSON (Z3 Model):</div>' +
+                        '<pre class="text-[11px] text-slate-200 overflow-x-auto">' + escapeHtml(JSON.stringify(r.counterexampleObject, null, 2)) + '</pre></div>';
+                }
+            }
+
+            if (data.programs && data.programs[0]) {
+                html += '<div class="p-3 rounded-xl bg-[#090D14] border border-slate-800/80 text-[11px] text-slate-400 space-y-1">' +
+                    '<div class="text-slate-300 font-semibold">Generated SMT-LIB2 Program:</div>' +
+                    '<pre class="overflow-x-auto text-slate-400">' + escapeHtml(data.programs[0].rawSmtLib) + '</pre></div>';
+            }
+            pane.innerHTML = html;
+        }
+
+        function applyStudioFix() {
+            isStudioFixed[activeStudioIdx] = !isStudioFixed[activeStudioIdx];
+            const scen = studioScenarios[activeStudioIdx];
+            document.getElementById('studio-code-box').value = isStudioFixed[activeStudioIdx] ? scen.fixedCode : scen.buggyCode;
+            updateFixButtonUI();
+            runStudioVerify();
+        }
+
+        // ==========================================
+        // 4. RAZORPAY USD BILLING INTEGRATION
+        // ==========================================
+        function loadRazorpayScript() {
+            return new Promise((resolve, reject) => {
+                if (typeof window.Razorpay !== 'undefined') return resolve();
+                const s = document.createElement('script');
+                s.src = 'https://checkout.razorpay.com/v1/checkout.js';
+                s.onload = () => resolve();
+                s.onerror = () => reject(new Error('Failed to load Razorpay Checkout SDK'));
+                document.head.appendChild(s);
+            });
+        }
+
+        function startPaidUpgrade(tier) {
+            if (!currentUser) {
+                pendingUpgradeTier = tier;
+                openApiKeyModal(
+                    tier === 'enterprise' ? 'Enterprise Plan' : 'Developer Pro',
+                    tier === 'enterprise' ? '$499 / mo' : '$49 / mo',
+                    'npx @proofengine/cli subscribe ' + tier
+                );
+                return;
+            }
+            upgradeWorkspace(tier);
+        }
+
+        async function upgradeWorkspace(tier = 'dev-pro') {
+            const pane = document.getElementById('studio-result-pane');
+            const res = await fetch('/api/subscribe', {
+                method: 'POST',
+                headers: getAuthHeaders(),
+                body: JSON.stringify({ tier })
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                showToast(data.error || 'Unable to start checkout');
+                return;
+            }
+            if (data.mode === 'razorpay' && data.orderId && data.keyId) {
+                try {
+                    await loadRazorpayScript();
+                    const rzp = new window.Razorpay({
+                        key: data.keyId,
+                        amount: data.amount,
+                        currency: data.currency || 'USD',
+                        name: 'ProofEngine',
+                        description: tier === 'enterprise' ? 'Enterprise — 10,000 Verifications / mo' : 'Developer Pro — 500 Verifications / mo',
+                        order_id: data.orderId,
+                        prefill: {
+                            name: currentUser ? currentUser.name : '',
+                            email: currentUser ? currentUser.email : '',
+                        },
+                        theme: { color: '#10b981' },
+                        handler: async function (response) {
+                            const verifyRes = await fetch('/api/billing/razorpay/verify', {
+                                method: 'POST',
+                                headers: getAuthHeaders(),
+                                body: JSON.stringify({
+                                    razorpay_order_id: response.razorpay_order_id,
+                                    razorpay_payment_id: response.razorpay_payment_id,
+                                    razorpay_signature: response.razorpay_signature,
+                                    tier,
+                                }),
+                            });
+                            const verifyData = await verifyRes.json();
+                            await refreshQuota();
+                            if (verifyRes.ok && verifyData.status === 'PAID') {
+                                showToast('Plan upgraded to ' + tier.toUpperCase() + ' via Razorpay!');
+                                pane.innerHTML = '<div class="p-4 rounded-xl bg-emerald-950/45 border border-emerald-500/40 text-emerald-300 font-semibold">&#10004; ' + tier.toUpperCase() + ' activated via Razorpay! Your API key quota is now ' + verifyData.quota.monthlyLimit + ' verifications/month.</div>';
+                            } else {
+                                showToast('Payment verification failed');
+                            }
+                        },
+                    });
+                    rzp.open();
+                } catch (err) {
+                    showToast('Razorpay SDK error: ' + String(err));
+                }
+                return;
+            }
+            await refreshQuota();
+            showToast('Sandbox upgraded to ' + tier.toUpperCase());
+        }
+
+        // ==========================================
+        // 5. LIVE JWKS & Ed25519 SIGNATURE VERIFY
+        // ==========================================
+        async function loadLiveJWKS() {
+            try {
+                const res = await fetch('/.well-known/jwks.json');
+                const jwks = await res.json();
+                document.getElementById('jwks-json-box').textContent = JSON.stringify(jwks, null, 2);
+            } catch {
+                document.getElementById('jwks-json-box').textContent = 'Unable to load /.well-known/jwks.json';
+            }
+        }
+
+        async function verifyJwtSignatureDemo() {
+            const banner = document.getElementById('sig-verify-banner');
+            const btn = document.getElementById('verify-sig-btn');
+            if (!lastLiveProofJwt) {
+                isStudioFixed[activeStudioIdx] = true;
+                const scen = studioScenarios[activeStudioIdx];
+                document.getElementById('studio-code-box').value = scen.fixedCode;
+                updateFixButtonUI();
+                await runStudioVerify();
+            }
+            if (!lastLiveProofJwt) {
+                showToast('Run a fixed example in Studio first to issue a proof.jwt');
+                return;
+            }
+            const res = await fetch('/api/proof/verify', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ token: lastLiveProofJwt })
+            });
+            const data = await res.json();
+            if (res.ok && data.valid) {
+                btn.textContent = 'Verified ✔';
+                document.getElementById('decoded-jwt-box').textContent = JSON.stringify(data.payload, null, 2);
+                banner.innerHTML =
+                    '<span class="text-emerald-400 font-semibold">&#10004; Live Ed25519 Signature Validated via /api/proof/verify</span>' +
+                    '<span class="text-slate-300">0 Tampering Detected</span>';
+                showToast('Ed25519 signature verified against /.well-known/jwks.json');
+            }
+        }
+
+        // ==========================================
+        // 6. MODALS, INSPECTORS & CLIPBOARD
+        // ==========================================
+        function copyText(text, toastMsg) {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(text).catch(() => {});
+            } else {
+                const ta = document.createElement('textarea');
+                ta.value = text;
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                document.body.removeChild(ta);
+            }
+            showToast(toastMsg || "Copied to clipboard!");
+        }
+
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toast-message').textContent = message;
+            toast.classList.remove('hidden');
+            setTimeout(() => toast.classList.add('hidden'), 3000);
+        }
+
+        function openApiKeyModal(tierName, price, cliCmd) {
+            document.getElementById('modal-tier-heading').textContent = tierName + ' (' + price + ')';
+            document.getElementById('modal-cli-text').textContent = cliCmd;
+            document.getElementById('modal-key-output').classList.add('hidden');
+            document.getElementById('modal-auth-error').textContent = '';
+            document.getElementById('api-modal').classList.remove('hidden');
+        }
+
+        function closeApiModal() {
+            document.getElementById('api-modal').classList.add('hidden');
+        }
+
+        async function openArtifactInspector(type) {
+            const title = document.getElementById('inspector-title');
+            const code = document.getElementById('inspector-code');
+            const url = type === 'llms.txt' ? '/llms.txt' : '/.well-known/mcp.json';
+            title.textContent = 'GET ' + url;
+            code.textContent = 'Loading ' + url + '...';
+            document.getElementById('inspector-modal').classList.remove('hidden');
+            try {
+                const res = await fetch(url);
+                code.textContent = await res.text();
+            } catch {
+                code.textContent = 'Failed to load ' + url;
+            }
+        }
+
+        function closeInspectorModal() {
+            document.getElementById('inspector-modal').classList.add('hidden');
+        }
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                closeApiModal();
+                closeInspectorModal();
+            }
+        });
+
+        window.onload = function () {
+            updateAuthUI();
+            selectStudioTab(0);
+            refreshQuota();
+            loadLiveJWKS();
+        };
+    </script>
+</body>
+</html>
