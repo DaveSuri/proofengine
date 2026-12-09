@@ -4,7 +4,7 @@ WORKDIR /app
 
 COPY package.json package-lock.json pnpm-workspace.yaml tsconfig.base.json turbo.json ./
 COPY packages ./packages
-COPY server.js ./
+COPY server.js llms.txt AGENTS.md ./
 COPY examples ./examples
 COPY src ./src
 COPY test ./test
