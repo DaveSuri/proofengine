@@ -10,9 +10,9 @@ const {
   resetQuota,
   purchaseSubscription,
   upgradeWorkspaceTier,
-  createStripeCheckoutSession,
-  retrieveStripeCheckoutSession,
-  verifyStripeWebhookSignature,
+  createRazorpayOrder,
+  verifyRazorpayPaymentSignature,
+  verifyRazorpayWebhookSignature,
   getPublicJWKS,
   verifyProofJWT,
 } = require('./packages/solver-api/dist/index.js');
@@ -557,6 +557,17 @@ const HTML_PAGE = `<!DOCTYPE html>
       await refreshQuota();
     }
 
+    function loadRazorpayScript() {
+      return new Promise((resolve, reject) => {
+        if (typeof window.Razorpay !== 'undefined') return resolve();
+        const s = document.createElement('script');
+        s.src = 'https://checkout.razorpay.com/v1/checkout.js';
+        s.onload = () => resolve();
+        s.onerror = () => reject(new Error('Failed to load Razorpay Checkout SDK'));
+        document.head.appendChild(s);
+      });
+    }
+
     async function upgradeWorkspace() {
       const out = document.getElementById('resultOutput');
       const res = await fetch('/api/subscribe', {
@@ -569,44 +580,50 @@ const HTML_PAGE = `<!DOCTYPE html>
         out.innerHTML = '<div class="status-box status-violation">✖ Upgrade Error: ' + (data.error || data.message || 'Unable to start checkout') + '</div>';
         return;
       }
-      if (data.mode === 'stripe' && data.checkout_url) {
-        out.innerHTML = '<div class="status-box status-payment">Redirecting to Stripe Checkout ($49/mo Developer Pro)...</div>';
-        window.location.href = data.checkout_url;
+      if (data.mode === 'razorpay' && data.orderId && data.keyId) {
+        try {
+          out.innerHTML = '<div class="status-box status-payment">Opening Razorpay Checkout ($49.00 USD/mo)...</div>';
+          await loadRazorpayScript();
+          const rzp = new window.Razorpay({
+            key: data.keyId,
+            amount: data.amount,
+            currency: data.currency || 'USD',
+            name: 'ProofEngine',
+            description: 'Developer Pro — 500 Z3 Verifications / mo',
+            order_id: data.orderId,
+            prefill: {
+              name: currentUser ? currentUser.name : '',
+              email: currentUser ? currentUser.email : '',
+            },
+            theme: { color: '#3b82f6' },
+            handler: async function (response) {
+              const verifyRes = await fetch('/api/billing/razorpay/verify', {
+                method: 'POST',
+                headers: getAuthHeaders(),
+                body: JSON.stringify({
+                  razorpay_order_id: response.razorpay_order_id,
+                  razorpay_payment_id: response.razorpay_payment_id,
+                  razorpay_signature: response.razorpay_signature,
+                  tier: 'dev-pro',
+                }),
+              });
+              const verifyData = await verifyRes.json();
+              await refreshQuota();
+              if (verifyRes.ok && verifyData.status === 'PAID') {
+                out.innerHTML = '<div class="status-box status-proven">✔ Developer Pro ($49/mo) activated via Razorpay! Your API key quota is now 500 verifications/month.</div>';
+              } else {
+                out.innerHTML = '<div class="status-box status-violation">✖ Payment verification failed: ' + (verifyData.error || 'Unknown error') + '</div>';
+              }
+            },
+          });
+          rzp.open();
+        } catch (err) {
+          out.innerHTML = '<div class="status-box status-violation">✖ Razorpay Error: ' + String(err) + '</div>';
+        }
         return;
       }
       await refreshQuota();
       runVerification();
-    }
-
-    async function handleCheckoutRedirect() {
-      const params = new URLSearchParams(window.location.search);
-      const checkoutStatus = params.get('checkout');
-      const sessionId = params.get('session_id');
-      if (!checkoutStatus) return false;
-
-      window.history.replaceState({}, document.title, window.location.pathname);
-      const out = document.getElementById('resultOutput');
-
-      if (checkoutStatus === 'cancelled') {
-        out.innerHTML = '<div class="status-box status-payment">Stripe Checkout was cancelled. Your current plan is unchanged.</div>';
-        return true;
-      }
-
-      if (checkoutStatus === 'success' && sessionId) {
-        out.innerHTML = '<div class="status-box status-payment">Confirming Stripe payment & upgrading API key...</div>';
-        const res = await fetch('/api/billing/session-status?session_id=' + encodeURIComponent(sessionId), {
-          headers: getAuthHeaders(),
-        });
-        const data = await res.json();
-        await refreshQuota();
-        if (res.ok && data.status === 'PAID') {
-          out.innerHTML = '<div class="status-box status-proven">✔ Developer Pro ($49/mo) activated! Your API key quota is now 500 verifications/month.</div>';
-        } else {
-          out.innerHTML = '<div class="status-box status-payment">Payment received — waiting for Stripe webhook confirmation. Refresh in a moment.</div>';
-        }
-        return true;
-      }
-      return false;
     }
 
     async function runVerification() {
@@ -658,10 +675,7 @@ const HTML_PAGE = `<!DOCTYPE html>
     }
 
     updateAuthUI();
-    refreshQuota().then(async () => {
-      const handledRedirect = await handleCheckoutRedirect();
-      if (!handledRedirect) runVerification();
-    });
+    refreshQuota().then(() => runVerification());
   </script>
 </body>
 </html>`;
@@ -791,18 +805,18 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  // POST /api/webhooks/stripe (must read raw Buffer for Stripe-Signature HMAC verification)
-  if (req.method === 'POST' && pathname === '/api/webhooks/stripe') {
-    const webhookSecret = (process.env.STRIPE_WEBHOOK_SECRET || '').trim();
+  // POST /api/webhooks/razorpay (must read raw Buffer for X-Razorpay-Signature HMAC verification)
+  if (req.method === 'POST' && pathname === '/api/webhooks/razorpay') {
+    const webhookSecret = (process.env.RAZORPAY_WEBHOOK_SECRET || '').trim();
     if (!webhookSecret) {
       res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'STRIPE_WEBHOOK_SECRET is not configured on the server.' }));
+      res.end(JSON.stringify({ error: 'RAZORPAY_WEBHOOK_SECRET is not configured on the server.' }));
       return;
     }
 
     const rawBody = await readRawBody(req);
-    const sigHeader = req.headers['stripe-signature'];
-    const verification = verifyStripeWebhookSignature(
+    const sigHeader = req.headers['x-razorpay-signature'];
+    const verification = verifyRazorpayWebhookSignature(
       rawBody,
       Array.isArray(sigHeader) ? sigHeader[0] : sigHeader,
       webhookSecret,
@@ -815,21 +829,22 @@ const server = http.createServer(async (req, res) => {
     }
 
     const event = verification.event;
-    if (event.type === 'checkout.session.completed') {
-      const session = event.data && event.data.object;
-      if (session && (session.payment_status === 'paid' || session.status === 'complete')) {
-        const wsId = (session.metadata && session.metadata.workspaceId) || session.client_reference_id;
-        const tier = (session.metadata && session.metadata.tier) === 'enterprise' ? 'enterprise' : 'dev-pro';
-        const apiKey = session.metadata && session.metadata.apiKey;
-        if (wsId) {
-          upgradeWorkspaceTier(wsId, tier, session.id);
-          recordUserSubscription(wsId, apiKey, tier, session.customer, session.id);
-        }
+    if (event.event === 'payment.captured' || event.event === 'order.paid') {
+      const payment = event.payload && event.payload.payment && event.payload.payment.entity;
+      const order = event.payload && event.payload.order && event.payload.order.entity;
+      const notes = (payment && payment.notes) || (order && order.notes) || {};
+      const wsId = notes.workspaceId;
+      const tier = notes.tier === 'enterprise' ? 'enterprise' : 'dev-pro';
+      const apiKey = notes.apiKey;
+      const txnId = (payment && payment.id) || (order && order.id);
+      if (wsId) {
+        upgradeWorkspaceTier(wsId, tier, txnId);
+        recordUserSubscription(wsId, apiKey, tier, payment && payment.email, txnId);
       }
     }
 
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ received: true, type: event.type }));
+    res.end(JSON.stringify({ received: true, event: event.event }));
     return;
   }
 
@@ -962,60 +977,37 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  // GET /api/billing/session-status?session_id=cs_...
-  if (req.method === 'GET' && pathname === '/api/billing/session-status') {
-    const sessionId = parsedUrl.searchParams.get('session_id');
-    if (!sessionId) {
+  // POST /api/billing/razorpay/verify
+  if (req.method === 'POST' && pathname === '/api/billing/razorpay/verify') {
+    const parsed = await readBody(req);
+    const orderId = String(parsed.razorpay_order_id || '').trim();
+    const paymentId = String(parsed.razorpay_payment_id || '').trim();
+    const signature = String(parsed.razorpay_signature || '').trim();
+    const tier = parsed.tier === 'enterprise' ? 'enterprise' : 'dev-pro';
+
+    if (!verifyRazorpayPaymentSignature(orderId, paymentId, signature)) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'session_id query parameter is required.' }));
+      res.end(JSON.stringify({ status: 'ERROR', error: 'Invalid Razorpay payment signature.' }));
       return;
     }
-    try {
-      const session = await retrieveStripeCheckoutSession(sessionId);
-      const isPaid = session.payment_status === 'paid' || session.status === 'complete';
-      const wsId =
-        (session.metadata && session.metadata.workspaceId) ||
-        session.client_reference_id ||
-        workspaceId;
-      const tier =
-        session.metadata && session.metadata.tier === 'enterprise' ? 'enterprise' : 'dev-pro';
-      const apiKey = (session.metadata && session.metadata.apiKey) || (user && user.apiKey);
 
-      if (isPaid && wsId) {
-        const upgraded = upgradeWorkspaceTier(wsId, tier, session.id);
-        recordUserSubscription(wsId, apiKey, tier, session.customer, session.id);
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(
-          JSON.stringify(
-            {
-              status: 'PAID',
-              tier,
-              quota: upgraded.quota,
-              sessionId: session.id,
-            },
-            null,
-            2,
-          ),
-        );
-        return;
-      }
-
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify(
-          {
-            status: 'PENDING',
-            payment_status: session.payment_status,
-            sessionId: session.id,
-          },
-          null,
-          2,
-        ),
-      );
-    } catch (err) {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ status: 'ERROR', error: String(err) }));
-    }
+    const wsId = parsed.workspaceId || workspaceId;
+    const upgraded = upgradeWorkspaceTier(wsId, tier, paymentId);
+    recordUserSubscription(wsId, user ? user.apiKey : undefined, tier, user ? user.email : undefined, paymentId);
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(
+      JSON.stringify(
+        {
+          status: 'PAID',
+          tier,
+          quota: upgraded.quota,
+          paymentId,
+          orderId,
+        },
+        null,
+        2,
+      ),
+    );
     return;
   }
 
@@ -1025,18 +1017,21 @@ const server = http.createServer(async (req, res) => {
       const tier = parsed.tier === 'enterprise' ? 'enterprise' : 'dev-pro';
       const targetWorkspace = parsed.workspaceId || workspaceId;
 
-      if (process.env.STRIPE_SECRET_KEY && process.env.STRIPE_SECRET_KEY.trim()) {
-        const origin = getRequestOrigin(req);
-        const checkout = await createStripeCheckoutSession({
+      if (
+        process.env.RAZORPAY_KEY_ID &&
+        process.env.RAZORPAY_KEY_ID.trim() &&
+        process.env.RAZORPAY_KEY_SECRET &&
+        process.env.RAZORPAY_KEY_SECRET.trim()
+      ) {
+        const order = await createRazorpayOrder({
           tier,
           workspaceId: targetWorkspace,
           userEmail: user ? user.email : undefined,
+          userName: user ? user.name : undefined,
           apiKey: user ? user.apiKey : undefined,
-          successUrl: `${origin}/?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
-          cancelUrl: `${origin}/?checkout=cancelled`,
         });
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify(checkout, null, 2));
+        res.end(JSON.stringify(order, null, 2));
         return;
       }
 

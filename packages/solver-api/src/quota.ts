@@ -227,181 +227,128 @@ export function purchaseSubscription(
   };
 }
 
-export interface StripeCheckoutOptions {
+export interface RazorpayOrderOptions {
   tier: 'dev-pro' | 'enterprise';
   workspaceId?: string;
   userEmail?: string;
+  userName?: string;
   apiKey?: string;
-  successUrl: string;
-  cancelUrl: string;
 }
 
-export interface StripeCheckoutResult {
-  mode: 'stripe' | 'sandbox';
-  sessionId?: string;
-  checkout_url?: string;
+export interface RazorpayOrderResult {
+  mode: 'razorpay' | 'sandbox';
+  keyId?: string;
+  orderId?: string;
+  amount?: number;
+  currency: 'USD';
   tier: 'dev-pro' | 'enterprise';
   price_usd: number;
+  workspaceId: string;
   message: string;
 }
 
-export async function createStripeCheckoutSession(
-  options: StripeCheckoutOptions,
-): Promise<StripeCheckoutResult> {
-  const stripeKey = (process.env.STRIPE_SECRET_KEY || '').trim();
+export async function createRazorpayOrder(
+  options: RazorpayOrderOptions,
+): Promise<RazorpayOrderResult> {
+  const keyId = (process.env.RAZORPAY_KEY_ID || '').trim();
+  const keySecret = (process.env.RAZORPAY_KEY_SECRET || '').trim();
   const tier = options.tier || 'dev-pro';
   const priceUsd = tier === 'enterprise' ? 499.0 : DEV_PRO_PRICE;
+  const amountCents = tier === 'enterprise' ? 49900 : 4900;
   const quota = getQuota(options.workspaceId);
 
-  if (!stripeKey) {
+  if (!keyId || !keySecret) {
     return {
       mode: 'sandbox',
+      currency: 'USD',
       tier,
       price_usd: priceUsd,
-      message: 'STRIPE_SECRET_KEY is not configured; running in sandbox mode.',
+      workspaceId: quota.workspaceId,
+      message: 'RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET not configured; running in sandbox mode.',
     };
   }
 
-  const params = new URLSearchParams();
-  params.set('mode', 'subscription');
-  params.set('success_url', options.successUrl);
-  params.set('cancel_url', options.cancelUrl);
-  params.set('client_reference_id', quota.workspaceId);
-  params.set('metadata[workspaceId]', quota.workspaceId);
-  params.set('metadata[tier]', tier);
-  if (options.apiKey) {
-    params.set('metadata[apiKey]', options.apiKey);
-  }
-  if (options.userEmail) {
-    params.set('customer_email', options.userEmail);
-  }
+  const auth = Buffer.from(`${keyId}:${keySecret}`).toString('base64');
+  const receipt = `pe_${quota.workspaceId}_${Date.now()}`.slice(0, 40);
 
-  const configuredPriceId =
-    tier === 'enterprise'
-      ? process.env.STRIPE_ENTERPRISE_PRICE_ID
-      : process.env.STRIPE_DEV_PRO_PRICE_ID;
-
-  if (configuredPriceId && configuredPriceId.trim()) {
-    params.set('line_items[0][price]', configuredPriceId.trim());
-    params.set('line_items[0][quantity]', '1');
-  } else {
-    params.set('line_items[0][price_data][currency]', 'usd');
-    params.set(
-      'line_items[0][price_data][unit_amount]',
-      String(tier === 'enterprise' ? 49900 : 4900),
-    );
-    params.set('line_items[0][price_data][recurring][interval]', 'month');
-    params.set(
-      'line_items[0][price_data][product_data][name]',
-      tier === 'enterprise' ? 'ProofEngine Enterprise' : 'ProofEngine Developer Pro',
-    );
-    params.set(
-      'line_items[0][price_data][product_data][description]',
-      tier === 'enterprise'
-        ? '10,000 monthly Z3 formal verifications + CI/MCP enforcement'
-        : '500 monthly Z3 formal verifications + signed proof.jwt attestations',
-    );
-    params.set('line_items[0][quantity]', '1');
-  }
-
-  const response = await fetch('https://api.stripe.com/v1/checkout/sessions', {
+  const response = await fetch('https://api.razorpay.com/v1/orders', {
     method: 'POST',
     headers: {
-      Authorization: `Bearer ${stripeKey}`,
-      'Content-Type': 'application/x-www-form-urlencoded',
+      Authorization: `Basic ${auth}`,
+      'Content-Type': 'application/json',
     },
-    body: params.toString(),
+    body: JSON.stringify({
+      amount: amountCents,
+      currency: 'USD',
+      receipt,
+      notes: {
+        workspaceId: quota.workspaceId,
+        tier,
+        apiKey: options.apiKey || '',
+        email: options.userEmail || '',
+      },
+    }),
   });
 
   const payload = (await response.json()) as any;
-  if (!response.ok || !payload.url) {
+  if (!response.ok || !payload.id) {
     throw new Error(
-      payload?.error?.message || `Stripe Checkout API failed with HTTP ${response.status}`,
+      payload?.error?.description || `Razorpay Order API failed with HTTP ${response.status}`,
     );
   }
 
   return {
-    mode: 'stripe',
-    sessionId: payload.id,
-    checkout_url: payload.url,
+    mode: 'razorpay',
+    keyId,
+    orderId: payload.id,
+    amount: payload.amount,
+    currency: 'USD',
     tier,
     price_usd: priceUsd,
-    message: `Stripe Checkout session created for ${tier} ($${priceUsd.toFixed(2)}/mo).`,
+    workspaceId: quota.workspaceId,
+    message: `Razorpay order created for ${tier} ($${priceUsd.toFixed(2)} USD/mo).`,
   };
 }
 
-export async function retrieveStripeCheckoutSession(sessionId: string): Promise<any> {
-  const stripeKey = (process.env.STRIPE_SECRET_KEY || '').trim();
-  if (!stripeKey) {
-    throw new Error('STRIPE_SECRET_KEY is not configured');
+export function verifyRazorpayPaymentSignature(
+  orderId: string,
+  paymentId: string,
+  signature: string,
+  keySecret: string = (process.env.RAZORPAY_KEY_SECRET || '').trim(),
+): boolean {
+  if (!orderId || !paymentId || !signature || !keySecret) return false;
+  const expected = createHmac('sha256', keySecret)
+    .update(`${orderId}|${paymentId}`)
+    .digest('hex');
+  try {
+    const expectedBuf = Buffer.from(expected, 'hex');
+    const sigBuf = Buffer.from(signature, 'hex');
+    return expectedBuf.length === sigBuf.length && timingSafeEqual(expectedBuf, sigBuf);
+  } catch {
+    return false;
   }
-  const response = await fetch(
-    `https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(sessionId)}`,
-    {
-      method: 'GET',
-      headers: {
-        Authorization: `Bearer ${stripeKey}`,
-      },
-    },
-  );
-  const payload = (await response.json()) as any;
-  if (!response.ok) {
-    throw new Error(payload?.error?.message || `Stripe API error (${response.status})`);
-  }
-  return payload;
 }
 
-export function verifyStripeWebhookSignature(
+export function verifyRazorpayWebhookSignature(
   rawBody: Buffer | string,
   signatureHeader: string | undefined,
   webhookSecret: string,
-  toleranceSeconds: number = 300,
 ): { valid: boolean; event?: any; error?: string } {
   if (!signatureHeader || !webhookSecret) {
-    return { valid: false, error: 'Missing Stripe-Signature header or webhook secret' };
-  }
-
-  const parts = signatureHeader.split(',').map(p => p.trim());
-  let timestamp = '';
-  const signatures: string[] = [];
-
-  for (const part of parts) {
-    const [k, v] = part.split('=');
-    if (k === 't' && v) timestamp = v;
-    if (k === 'v1' && v) signatures.push(v);
-  }
-
-  if (!timestamp || signatures.length === 0) {
-    return { valid: false, error: 'Malformed Stripe-Signature header' };
-  }
-
-  const tsNum = Number(timestamp);
-  if (!Number.isFinite(tsNum)) {
-    return { valid: false, error: 'Invalid timestamp in Stripe-Signature' };
-  }
-
-  const nowSeconds = Math.floor(Date.now() / 1000);
-  if (Math.abs(nowSeconds - tsNum) > toleranceSeconds) {
-    return { valid: false, error: 'Stripe webhook timestamp outside tolerance window' };
+    return { valid: false, error: 'Missing X-Razorpay-Signature header or webhook secret' };
   }
 
   const bodyStr = Buffer.isBuffer(rawBody) ? rawBody.toString('utf8') : rawBody;
-  const expectedSig = createHmac('sha256', webhookSecret)
-    .update(`${timestamp}.${bodyStr}`)
-    .digest('hex');
+  const expectedSig = createHmac('sha256', webhookSecret).update(bodyStr).digest('hex');
 
-  const expectedBuf = Buffer.from(expectedSig, 'hex');
-  const matched = signatures.some(sig => {
-    try {
-      const sigBuf = Buffer.from(sig, 'hex');
-      return sigBuf.length === expectedBuf.length && timingSafeEqual(sigBuf, expectedBuf);
-    } catch {
-      return false;
+  try {
+    const expectedBuf = Buffer.from(expectedSig, 'hex');
+    const sigBuf = Buffer.from(signatureHeader.trim(), 'hex');
+    if (expectedBuf.length !== sigBuf.length || !timingSafeEqual(expectedBuf, sigBuf)) {
+      return { valid: false, error: 'Invalid Razorpay webhook signature' };
     }
-  });
-
-  if (!matched) {
-    return { valid: false, error: 'Invalid Stripe webhook signature' };
+  } catch {
+    return { valid: false, error: 'Malformed Razorpay webhook signature' };
   }
 
   try {
