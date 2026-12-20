@@ -2,6 +2,7 @@ export * from './types';
 export * from './invariant-parser';
 export * from './ast-parser';
 export * from './smt-generator';
+export * from './packs';
 
 import { parseFile } from './ast-parser';
 import { parseAnnotations } from './invariant-parser';
@@ -21,6 +22,7 @@ export function parseAndGenerate(filePath: string, source: string): ParseAndGene
 export const PAYMENT_KEYWORDS = [
   '@stripe/stripe-node',
   'stripe',
+  'razorpay',
   'proration',
   'prorate',
   'tax_rate',
@@ -39,6 +41,8 @@ export const PAYMENT_KEYWORDS = [
   'coupon',
   'subscription',
   'amount',
+  'overage',
+  'payout',
   'total_charge',
   'totalCharge',
 ];

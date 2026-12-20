@@ -17,6 +17,8 @@ import {
   VerificationResult,
   Counterexample,
   scanForUntaggedFinancialCode,
+  INVARIANT_PACKS,
+  getInvariantPack,
 } from '@proofengine/core';
 
 const SERVER_NAME = 'proofengine-mcp-server';
@@ -116,7 +118,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
     {
       name: 'scan_financial_code',
       description:
-        'Lint-scan files/directories for payment/billing keywords (@stripe/stripe-node, proration, tax_rate, ledger, subtotal, charge, etc.) ' +
+        'Lint-scan files/directories for payment/billing keywords (@stripe/stripe-node, razorpay, proration, tax_rate, ledger, subtotal, charge, etc.) ' +
         'that are missing @proofengine formal verification tags. Returns a fix list for the agent to add invariants.',
       inputSchema: {
         type: 'object',
@@ -128,6 +130,27 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
             default: ['.'],
           },
         },
+      },
+    },
+    {
+      name: 'list_invariant_packs',
+      description:
+        'List or inspect ProofEngine financial invariant packs (multi-currency JPY 0-dec / BHD 3-dec, Stripe Connect & Razorpay Route marketplace splits, usage-based metering, Stripe proration, coupon clamp).',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          packId: {
+            type: 'string',
+            description: 'Optional pack ID to retrieve full buggy/fixed Z3 examples for.',
+          },
+        },
+      },
+      annotations: {
+        title: 'List Financial Invariant Packs',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
       },
     },
   ],
@@ -145,6 +168,8 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       return toolCheckQuota(args || {});
     case 'scan_financial_code':
       return toolScanFinancialCode(args || {});
+    case 'list_invariant_packs':
+      return toolListInvariantPacks(args || {});
     default:
       return {
         content: [
@@ -537,6 +562,36 @@ function suggestInvariantForKeyword(kw: string): string {
     default:
       return '// @proofengine:invariant amount >= 0';
   }
+}
+
+async function toolListInvariantPacks(args: Record<string, unknown>) {
+  const packId = args.packId ? String(args.packId).trim() : '';
+  if (packId) {
+    const pack = getInvariantPack(packId);
+    if (!pack) {
+      return textResult(
+        JSON.stringify({ error: `Invariant pack not found: ${packId}`, available: INVARIANT_PACKS.map(p => p.id) }, null, 2),
+        true,
+      );
+    }
+    return textResult(JSON.stringify(pack, null, 2));
+  }
+  return textResult(
+    JSON.stringify(
+      {
+        count: INVARIANT_PACKS.length,
+        packs: INVARIANT_PACKS.map(p => ({
+          id: p.id,
+          title: p.title,
+          category: p.category,
+          description: p.description,
+          invariants: p.invariants,
+        })),
+      },
+      null,
+      2,
+    ),
+  );
 }
 
 async function main(): Promise<void> {

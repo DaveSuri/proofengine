@@ -1,0 +1,46 @@
+name: ProofEngine Market Radar
+
+on:
+  schedule:
+    # Runs every Monday at 09:00 UTC
+    - cron: '0 9 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  radar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Run Market Radar Digest
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          MARKET_RADAR_EMAIL: ${{ secrets.MARKET_RADAR_EMAIL }}
+          MARKET_RADAR_FROM: ${{ secrets.MARKET_RADAR_FROM }}
+        run: node scripts/market-radar.js > market-radar-digest.md
+
+      - name: Open GitHub Issue Digest (triggers GitHub email notification)
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const body = fs.readFileSync('market-radar-digest.md', 'utf8');
+            const date = new Date().toISOString().slice(0, 10);
+            await github.rest.issues.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              title: `Market Radar Digest — ${date}`,
+              body,
+              labels: ['market-radar']
+            });
