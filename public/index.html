@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>ProofEngine — Mathematical Guardrails for AI-Generated Money Code</title>
+    <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1272,33 +1273,44 @@ export function calculateTaxRate(destinationInTaxableNexus: number, isCalifornia
 
         async function upgradeWorkspace(tier = 'dev-pro') {
             const pane = document.getElementById('studio-result-pane');
-            const res = await fetch('/api/subscribe', {
+            const amount = tier === 'enterprise' ? 49900 : 4900;
+            const res = await fetch('/api/create-order', {
                 method: 'POST',
                 headers: getAuthHeaders(),
-                body: JSON.stringify({ tier })
+                body: JSON.stringify({ tier, amount, currency: 'USD' })
             });
             const data = await res.json();
             if (!res.ok) {
-                showToast(data.error || 'Unable to start checkout');
+                const msg = data.error || 'Unable to create Razorpay order';
+                showToast(msg);
+                pane.innerHTML = '<div class="p-4 rounded-xl bg-rose-950/45 border border-rose-500/40 text-rose-300 font-semibold">&#10006; Checkout Error: ' + escapeHtml(msg) + '</div>';
                 return;
             }
-            if (data.mode === 'razorpay' && data.orderId && data.keyId) {
+            const orderId = data.order_id || data.orderId;
+            const keyId = data.key_id || data.keyId;
+            if (data.mode === 'razorpay' && orderId && keyId) {
                 try {
                     await loadRazorpayScript();
                     const rzp = new window.Razorpay({
-                        key: data.keyId,
+                        key: keyId,
                         amount: data.amount,
                         currency: data.currency || 'USD',
                         name: 'ProofEngine',
                         description: tier === 'enterprise' ? 'Enterprise — 10,000 Verifications / mo' : 'Developer Pro — 500 Verifications / mo',
-                        order_id: data.orderId,
+                        order_id: orderId,
                         prefill: {
                             name: currentUser ? currentUser.name : '',
                             email: currentUser ? currentUser.email : '',
                         },
                         theme: { color: '#10b981' },
+                        modal: {
+                            ondismiss: function () {
+                                showToast('Payment cancelled');
+                                pane.innerHTML = '<div class="p-4 rounded-xl bg-amber-950/40 border border-amber-500/40 text-amber-300 font-semibold">&#9888; Payment modal dismissed. Your current plan was not changed.</div>';
+                            }
+                        },
                         handler: async function (response) {
-                            const verifyRes = await fetch('/api/billing/razorpay/verify', {
+                            const verifyRes = await fetch('/api/verify-payment', {
                                 method: 'POST',
                                 headers: getAuthHeaders(),
                                 body: JSON.stringify({
@@ -1314,9 +1326,16 @@ export function calculateTaxRate(destinationInTaxableNexus: number, isCalifornia
                                 showToast('Plan upgraded to ' + tier.toUpperCase() + ' via Razorpay!');
                                 pane.innerHTML = '<div class="p-4 rounded-xl bg-emerald-950/45 border border-emerald-500/40 text-emerald-300 font-semibold">&#10004; ' + tier.toUpperCase() + ' activated via Razorpay! Your API key quota is now ' + verifyData.quota.monthlyLimit + ' verifications/month.</div>';
                             } else {
-                                showToast('Payment verification failed');
+                                const errMsg = verifyData.error || 'Payment verification failed';
+                                showToast(errMsg);
+                                pane.innerHTML = '<div class="p-4 rounded-xl bg-rose-950/45 border border-rose-500/40 text-rose-300 font-semibold">&#10006; ' + escapeHtml(errMsg) + '</div>';
                             }
                         },
+                    });
+                    rzp.on('payment.failed', function (response) {
+                        const errDesc = (response && response.error && response.error.description) || 'Payment failed. Please try another card or method.';
+                        showToast(errDesc);
+                        pane.innerHTML = '<div class="p-4 rounded-xl bg-rose-950/45 border border-rose-500/40 text-rose-300 font-semibold">&#10006; Payment Failed: ' + escapeHtml(errDesc) + '</div>';
                     });
                     rzp.open();
                 } catch (err) {

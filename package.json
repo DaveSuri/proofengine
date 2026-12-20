@@ -26,5 +26,9 @@
   "devDependencies": {
     "ts-morph": "^27.0.2",
     "turbo": "^2.9.6"
+  },
+  "dependencies": {
+    "dotenv": "^18.0.10",
+    "razorpay": "^2.9.8"
   }
 }

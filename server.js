@@ -1,5 +1,7 @@
 #!/usr/bin/env node
+require('dotenv').config();
 const http = require('node:http');
+const Razorpay = require('razorpay');
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
@@ -365,13 +367,27 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  // POST /api/billing/razorpay/verify
-  if (req.method === 'POST' && pathname === '/api/billing/razorpay/verify') {
+  // POST /api/verify-payment (and legacy /api/billing/razorpay/verify)
+  if (
+    req.method === 'POST' &&
+    (pathname === '/api/verify-payment' || pathname === '/api/billing/razorpay/verify')
+  ) {
     const parsed = await readBody(req);
     const orderId = String(parsed.razorpay_order_id || '').trim();
     const paymentId = String(parsed.razorpay_payment_id || '').trim();
     const signature = String(parsed.razorpay_signature || '').trim();
     const tier = parsed.tier === 'enterprise' ? 'enterprise' : 'dev-pro';
+
+    if (!orderId || !paymentId || !signature) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          status: 'ERROR',
+          error: 'Missing required fields: razorpay_order_id, razorpay_payment_id, razorpay_signature.',
+        }),
+      );
+      return;
+    }
 
     if (!verifyRazorpayPaymentSignature(orderId, paymentId, signature)) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -386,6 +402,7 @@ const server = http.createServer(async (req, res) => {
     res.end(
       JSON.stringify(
         {
+          success: true,
           status: 'PAID',
           tier,
           quota: upgraded.quota,
@@ -399,18 +416,74 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  if (req.method === 'POST' && pathname === '/api/subscribe') {
+  // POST /api/create-order (and /api/subscribe)
+  if (
+    req.method === 'POST' &&
+    (pathname === '/api/create-order' || pathname === '/api/subscribe')
+  ) {
     try {
       const parsed = await readBody(req);
       const tier = parsed.tier === 'enterprise' ? 'enterprise' : 'dev-pro';
       const targetWorkspace = parsed.workspaceId || workspaceId;
+      const keyId = (process.env.RAZORPAY_KEY_ID || '').trim();
+      const keySecret = (process.env.RAZORPAY_KEY_SECRET || '').trim();
 
-      if (
-        process.env.RAZORPAY_KEY_ID &&
-        process.env.RAZORPAY_KEY_ID.trim() &&
-        process.env.RAZORPAY_KEY_SECRET &&
-        process.env.RAZORPAY_KEY_SECRET.trim()
-      ) {
+      if (pathname === '/api/create-order') {
+        const amount =
+          parsed.amount !== undefined
+            ? Number(parsed.amount)
+            : tier === 'enterprise'
+              ? 49900
+              : 4900;
+        if (!Number.isFinite(amount) || amount < 100) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ status: 'ERROR', error: 'Minimum order amount is 100 minor units.' }));
+          return;
+        }
+        if (!keyId || !keySecret) {
+          res.writeHead(401, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ status: 'ERROR', error: 'Razorpay credentials not configured.' }));
+          return;
+        }
+        const currency = String(parsed.currency || 'USD').toUpperCase();
+        const quota = getQuota(targetWorkspace);
+        const receipt = String(
+          parsed.receipt || `pe_${quota.workspaceId}_${Date.now()}`.slice(0, 40),
+        );
+        const rzpClient = new Razorpay({ key_id: keyId, key_secret: keySecret });
+        const order = await rzpClient.orders.create({
+          amount: Math.round(amount),
+          currency,
+          receipt,
+          notes: {
+            workspaceId: quota.workspaceId,
+            tier,
+            apiKey: user ? user.apiKey : '',
+            email: user ? user.email : '',
+          },
+        });
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify(
+            {
+              mode: 'razorpay',
+              key_id: keyId,
+              keyId,
+              order_id: order.id,
+              orderId: order.id,
+              amount: order.amount,
+              currency: order.currency,
+              tier,
+              workspaceId: quota.workspaceId,
+            },
+            null,
+            2,
+          ),
+        );
+        return;
+      }
+
+      if (keyId && keySecret) {
         const order = await createRazorpayOrder({
           tier,
           workspaceId: targetWorkspace,
@@ -431,8 +504,10 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ mode: 'sandbox', ...sub }, null, 2));
     } catch (err) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ status: 'ERROR', error: String(err) }));
+      const statusCode = err && err.statusCode === 401 ? 401 : 500;
+      const msg = (err && err.error && err.error.description) || String(err);
+      res.writeHead(statusCode, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ status: 'ERROR', error: msg }));
     }
     return;
   }
