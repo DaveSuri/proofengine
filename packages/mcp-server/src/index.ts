@@ -20,7 +20,7 @@ import {
 } from '@proofengine/core';
 
 const SERVER_NAME = 'proofengine-mcp-server';
-const SERVER_VERSION = '0.1.0';
+const SERVER_VERSION = '0.1.1';
 
 interface Finding {
   file: string;

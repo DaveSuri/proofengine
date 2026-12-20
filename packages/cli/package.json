@@ -1,6 +1,6 @@
 {
   "name": "@proofengine/cli",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Local CLI for ProofEngine symbolic verification",
   "license": "MIT",
   "repository": {
@@ -27,8 +27,8 @@
     "prepublishOnly": "tsc && chmod +x dist/index.js"
   },
   "dependencies": {
-    "@proofengine/core": "0.1.0",
-    "@proofengine/solver-api": "0.1.0",
+    "@proofengine/core": "0.1.1",
+    "@proofengine/solver-api": "0.1.1",
     "chalk": "^4.1.2",
     "commander": "^11.1.0"
   },

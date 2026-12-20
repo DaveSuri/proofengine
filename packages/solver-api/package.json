@@ -1,6 +1,6 @@
 {
   "name": "@proofengine/solver-api",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Z3 solver integration, proof attestation, and counterexample extraction for ProofEngine",
   "license": "MIT",
   "repository": {
@@ -22,7 +22,7 @@
     "prepublishOnly": "tsc"
   },
   "dependencies": {
-    "@proofengine/core": "0.1.0",
+    "@proofengine/core": "0.1.1",
     "jsonwebtoken": "^9.0.0",
     "z3-solver": "^4.12.4"
   },

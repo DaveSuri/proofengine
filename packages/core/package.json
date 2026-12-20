@@ -1,6 +1,6 @@
 {
   "name": "@proofengine/core",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "AST extraction, invariant parser, and SMT-LIB2 constraint generator for ProofEngine",
   "license": "MIT",
   "repository": {

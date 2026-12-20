@@ -1,6 +1,7 @@
 {
   "name": "@proofengine/mcp-server",
-  "version": "0.1.0",
+  "version": "0.1.1",
+  "mcpName": "io.github.DaveSuri/proofengine",
   "description": "Model Context Protocol server exposing ProofEngine verification tools to AI agents",
   "license": "MIT",
   "repository": {
@@ -27,8 +28,8 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^0.5.0",
-    "@proofengine/core": "0.1.0",
-    "@proofengine/solver-api": "0.1.0"
+    "@proofengine/core": "0.1.1",
+    "@proofengine/solver-api": "0.1.1"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",
