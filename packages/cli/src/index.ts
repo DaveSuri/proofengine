@@ -11,7 +11,7 @@ const program = new Command();
 program
   .name('proofengine')
   .description('Symbolic Verification Layer for Financial Code')
-  .version('0.1.0');
+  .version('0.1.1');
 
 program
   .command('verify <filePath>')
@@ -362,6 +362,196 @@ program
     }
     console.log('');
     process.exit(result.success ? 0 : 1);
+  });
+
+const PROOFENGINE_MCP_ENTRY = {
+  command: 'npx',
+  args: ['-y', '@proofengine/mcp-server'],
+};
+
+const CURSOR_RULE_CONTENT = `---
+description: Enforce mathematical verification on all financial, billing, Stripe, Razorpay, proration, coupon, tax, and ledger code using ProofEngine.
+globs: ["**/*.ts", "**/*.tsx", "**/*.js", "**/*.jsx"]
+alwaysApply: false
+---
+
+# ProofEngine Financial Verification Rule
+
+Whenever you write or edit financial, Stripe, Razorpay, proration, coupon, tax, refund, or ledger code:
+1. Add \`// @proofengine:boundary ...\` and \`// @proofengine:invariant ...\` annotations on every monetary calculation.
+2. Call \`verify_financial_invariants\` via the \`proofengine\` MCP server (or run \`npx @proofengine/cli verify <file>\`).
+3. If Z3 returns \`VIOLATION (SAT)\`, fix the counterexample \`{ inputs, computed, drift }\` until Z3 returns \`PROVEN (UNSAT)\`.
+`;
+
+const AGENT_POLICY_CONTENT = `# ProofEngine Verification Policy
+
+Whenever you generate, edit, or review financial, billing, Stripe, Razorpay, proration, coupon, tax, refund, or ledger code in this workspace:
+
+1. **Require Mathematical Invariants:** Add \`// @proofengine:boundary ...\` and \`// @proofengine:invariant ...\` annotations to every monetary or balance calculation.
+2. **Verify Before Declaring Done:** Run \`verify_financial_invariants\` (via the \`proofengine\` MCP server) or \`npx @proofengine/cli verify <file>\` to prove the invariant with Z3 (\`UNSAT\`).
+3. **Fix Counterexamples Deterministically:** If Z3 returns \`VIOLATION (SAT)\`, inspect \`{ inputs, computed, drift }\` and refactor until Z3 returns \`PROVEN (UNSAT)\`.
+`;
+
+const CI_WORKFLOW_CONTENT = `name: ProofEngine Verification Gate
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npx -y @proofengine/cli check . --json
+`;
+
+function mergeMcpJson(filePath: string): 'created' | 'updated' | 'unchanged' {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  let existing: Record<string, any> = {};
+  const hadFile = fs.existsSync(filePath);
+  if (hadFile) {
+    try {
+      existing = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    } catch {
+      existing = {};
+    }
+  }
+  const servers = (existing.mcpServers && typeof existing.mcpServers === 'object')
+    ? existing.mcpServers
+    : {};
+  if (servers.proofengine && hadFile) {
+    return 'unchanged';
+  }
+  const merged = {
+    ...existing,
+    mcpServers: {
+      ...servers,
+      proofengine: PROOFENGINE_MCP_ENTRY,
+    },
+  };
+  fs.writeFileSync(filePath, JSON.stringify(merged, null, 2) + '\n', 'utf8');
+  return hadFile ? 'updated' : 'created';
+}
+
+function upsertTextRule(
+  filePath: string,
+  content: string,
+  marker: string,
+  force: boolean,
+  appendIfExists: boolean,
+): 'created' | 'updated' | 'unchanged' {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  if (!fs.existsSync(filePath)) {
+    fs.writeFileSync(filePath, content, 'utf8');
+    return 'created';
+  }
+  const existing = fs.readFileSync(filePath, 'utf8');
+  if (!force && existing.includes(marker)) {
+    return 'unchanged';
+  }
+  if (force || !appendIfExists) {
+    fs.writeFileSync(filePath, content, 'utf8');
+    return 'updated';
+  }
+  const separator = existing.endsWith('\n') ? '\n' : '\n\n';
+  fs.writeFileSync(filePath, existing + separator + content, 'utf8');
+  return 'updated';
+}
+
+program
+  .command('init')
+  .description('Configure Cursor, Claude Code, Windsurf, and Codex/Antigravity to auto-connect ProofEngine MCP')
+  .option('--dir <path>', 'Target repository directory', process.cwd())
+  .option('--ci', 'Also add .github/workflows/proofengine-ci.yml', false)
+  .option('--force', 'Overwrite existing ProofEngine rule files', false)
+  .option('--json', 'Output machine-readable JSON')
+  .action((opts: { dir: string; ci?: boolean; force?: boolean; json?: boolean }) => {
+    const rootDir = path.resolve(opts.dir || process.cwd());
+    const force = Boolean(opts.force);
+
+    const results: Array<{ file: string; status: string }> = [
+      { file: '.cursor/mcp.json', status: mergeMcpJson(path.join(rootDir, '.cursor', 'mcp.json')) },
+      { file: '.mcp.json', status: mergeMcpJson(path.join(rootDir, '.mcp.json')) },
+      {
+        file: '.cursor/rules/proofengine.mdc',
+        status: upsertTextRule(
+          path.join(rootDir, '.cursor', 'rules', 'proofengine.mdc'),
+          CURSOR_RULE_CONTENT,
+          'ProofEngine Financial Verification Rule',
+          force,
+          false,
+        ),
+      },
+      {
+        file: '.windsurfrules',
+        status: upsertTextRule(
+          path.join(rootDir, '.windsurfrules'),
+          AGENT_POLICY_CONTENT,
+          'ProofEngine Verification Policy',
+          force,
+          true,
+        ),
+      },
+      {
+        file: 'AGENTS.md',
+        status: upsertTextRule(
+          path.join(rootDir, 'AGENTS.md'),
+          AGENT_POLICY_CONTENT,
+          'ProofEngine Verification Policy',
+          force,
+          true,
+        ),
+      },
+      {
+        file: 'CLAUDE.md',
+        status: upsertTextRule(
+          path.join(rootDir, 'CLAUDE.md'),
+          AGENT_POLICY_CONTENT,
+          'ProofEngine Verification Policy',
+          force,
+          true,
+        ),
+      },
+    ];
+
+    if (opts.ci) {
+      results.push({
+        file: '.github/workflows/proofengine-ci.yml',
+        status: upsertTextRule(
+          path.join(rootDir, '.github', 'workflows', 'proofengine-ci.yml'),
+          CI_WORKFLOW_CONTENT,
+          'ProofEngine Verification Gate',
+          force,
+          false,
+        ),
+      });
+    }
+
+    if (opts.json) {
+      process.stdout.write(JSON.stringify({ directory: rootDir, files: results }, null, 2) + '\n');
+      return;
+    }
+
+    console.log(chalk.default.cyan.bold('\n  ProofEngine IDE & Agent Init  ') + chalk.default.dim('v0.1.1'));
+    console.log(chalk.default.dim('  ─────────────────────────────────────────────────\n'));
+    for (const r of results) {
+      const badge =
+        r.status === 'created'
+          ? chalk.default.green.bold('✔ created  ')
+          : r.status === 'updated'
+            ? chalk.default.yellow.bold('↻ updated  ')
+            : chalk.default.dim('• unchanged');
+      console.log('  ' + badge + ' ' + chalk.default.white(r.file));
+    }
+    console.log('');
+    console.log('  ' + chalk.default.dim('Next: ') + chalk.default.cyan('npx @proofengine/cli verify <billing-file.ts>'));
+    console.log('');
   });
 
 function scanDirectory(dir: string, pattern: string, findings: ReturnType<typeof createEmptyFindings>) {

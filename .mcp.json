@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "proofengine": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@proofengine/mcp-server"
+      ]
+    }
+  }
+}
