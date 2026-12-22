@@ -2,6 +2,7 @@ node_modules/
 .turbo/
 .DS_Store
 *.log
+*.webm
 .env
 .env.*
 ai-technical-ba-agent/

@@ -1,3 +1,6 @@
+export declare function getPublicJWKS(): {
+    keys: Record<string, unknown>[];
+};
 export interface ProofPayload {
     sub: 'proofengine.verification';
     jti: string;
