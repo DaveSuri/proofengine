@@ -1,8 +1,9 @@
-# ProofEngine
+# ProofEngine (`@proofengine/mcp-server` • Z3 Payment & Billing Source Code Verifier)
 
 [![ProofEngine Symbolic Verification CI](https://github.com/DaveSuri/proofengine/actions/workflows/proofengine-ci.yml/badge.svg)](https://github.com/DaveSuri/proofengine/actions/workflows/proofengine-ci.yml)
 
-**Deterministic Symbolic Execution & Z3 Theorem-Proving Layer for AI-Generated Financial, Billing, and Stripe Code.**
+**Deterministic Z3 Formal Verification for TypeScript/JavaScript Stripe, Razorpay, Proration, Coupon, Tax & Ledger Source Code.**  
+*(Official repository for `@proofengine/cli` and `@proofengine/mcp-server` by `DaveSuri` — not a medical-coding, fact-checking, or x401 identity tool.)*
 
 In enterprise engineering and indie SaaS alike, the biggest danger of AI-generated financial code isn't that it crashes—it's that it **runs successfully while silently leaking money**. **ProofEngine** extracts formal `@proofengine:invariant` and `@proofengine:boundary` annotations from TypeScript/JavaScript ASTs, compiles control-flow branches and arithmetic into **SMT-LIB2** constraints, and runs the **Z3 Theorem Prover** to either:
 1. **`✔ PROVEN (UNSAT)`:** Mathematically prove the invariant holds across *all* possible inputs and issue a cryptographically signed HS256 attestation token (`proof.jwt`).

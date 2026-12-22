@@ -2,7 +2,21 @@
   "name": "@proofengine/mcp-server",
   "version": "0.1.1",
   "mcpName": "io.github.DaveSuri/proofengine",
-  "description": "Model Context Protocol server exposing ProofEngine verification tools to AI agents",
+  "description": "Z3 formal verification MCP server for TypeScript/JS Stripe, Razorpay, proration, coupon, tax & ledger source code (by DaveSuri)",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "z3",
+    "smt",
+    "formal-verification",
+    "stripe",
+    "razorpay",
+    "proration",
+    "typescript",
+    "cursor",
+    "claude-code",
+    "fintech"
+  ],
   "license": "MIT",
   "repository": {
     "type": "git",

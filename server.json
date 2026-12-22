@@ -1,8 +1,8 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.DaveSuri/proofengine",
-  "title": "ProofEngine",
-  "description": "Deterministic Z3 SMT formal verification & Ed25519 proof attestations for AI-generated financial, Stripe billing, proration, coupon, tax, and ledger code.",
+  "title": "ProofEngine Z3 Billing Verifier (@proofengine/mcp-server)",
+  "description": "Z3 SMT formal verification & Ed25519 proof attestations for TypeScript/JS Stripe, Razorpay, proration, coupon, tax, and ledger source code (by DaveSuri).",
   "repository": {
     "url": "https://github.com/DaveSuri/proofengine",
     "source": "github"

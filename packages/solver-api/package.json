@@ -1,7 +1,16 @@
 {
   "name": "@proofengine/solver-api",
   "version": "0.1.1",
-  "description": "Z3 solver integration, proof attestation, and counterexample extraction for ProofEngine",
+  "description": "Z3 solver integration, Ed25519 proof.jwt attestation & counterexample extraction for payment source code",
+  "keywords": [
+    "z3",
+    "smt",
+    "ed25519",
+    "jwks",
+    "formal-verification",
+    "stripe",
+    "fintech"
+  ],
   "license": "MIT",
   "repository": {
     "type": "git",

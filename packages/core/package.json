@@ -1,7 +1,16 @@
 {
   "name": "@proofengine/core",
   "version": "0.1.1",
-  "description": "AST extraction, invariant parser, and SMT-LIB2 constraint generator for ProofEngine",
+  "description": "TypeScript AST extraction, invariant parser & SMT-LIB2 generator for verifying Stripe/payment source code with Z3",
+  "keywords": [
+    "z3",
+    "smt-lib2",
+    "formal-verification",
+    "ast",
+    "stripe",
+    "typescript",
+    "fintech"
+  ],
   "license": "MIT",
   "repository": {
     "type": "git",

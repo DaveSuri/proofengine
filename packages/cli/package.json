@@ -1,7 +1,19 @@
 {
   "name": "@proofengine/cli",
   "version": "0.1.1",
-  "description": "Local CLI for ProofEngine symbolic verification",
+  "description": "CLI for Z3 formal verification of TypeScript/JS Stripe, Razorpay, proration, coupon & ledger source code (by DaveSuri)",
+  "keywords": [
+    "cli",
+    "z3",
+    "smt",
+    "formal-verification",
+    "stripe",
+    "razorpay",
+    "proration",
+    "typescript",
+    "fintech",
+    "ci-cd"
+  ],
   "license": "MIT",
   "repository": {
     "type": "git",
