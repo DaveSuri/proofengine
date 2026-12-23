@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en" class="dark scroll-smooth">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Quickstart & API Key Guide for ProofEngine (@proofengine/cli & @proofengine/mcp-server): configure Cursor, Claude Code, Windsurf, GitHub CI, and Ed25519 proof verification.">
+  <title>Quickstart &amp; API Key Guide — ProofEngine</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: { extend: { fontFamily: { sans: ['Inter', 'sans-serif'], mono: ['JetBrains Mono', 'monospace'] } } }
+    }
+  </script>
+</head>
+<body class="bg-[#0B0F17] text-slate-100 font-sans antialiased">
+  <header class="sticky top-0 z-40 backdrop-blur-xl bg-[#0B0F17]/85 border-b border-slate-800">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+      <a href="/" class="flex items-center gap-3">
+        <div class="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-center font-mono font-bold text-emerald-400">&forall;</div>
+        <span class="font-bold text-white">ProofEngine</span>
+        <span class="font-mono text-xs text-emerald-400 px-2 py-0.5 rounded bg-slate-900 border border-slate-700">Quickstart</span>
+      </a>
+      <div class="flex items-center gap-4 text-xs font-mono">
+        <a href="/#studio" class="text-slate-300 hover:text-emerald-400 transition">Live Studio</a>
+        <a href="https://github.com/DaveSuri/proofengine" target="_blank" class="text-slate-300 hover:text-emerald-400 transition">GitHub</a>
+        <a href="/" class="bg-emerald-500 hover:bg-emerald-400 text-[#0B0F17] font-bold px-3.5 py-2 rounded-lg transition">Open Studio</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-4xl mx-auto px-4 sm:px-6 py-12 space-y-10">
+    <div>
+      <div class="font-mono text-xs uppercase tracking-widest text-emerald-400 mb-2">Developer Onboarding</div>
+      <h1 class="text-3xl sm:text-4xl font-extrabold text-white">ProofEngine Quickstart &amp; API Key Guide</h1>
+      <p class="mt-3 text-slate-400 text-base">Use your <code class="font-mono text-emerald-300">pe_live_...</code> API key in the Live Studio, Cursor/Claude/Windsurf MCP, local CLI, GitHub Actions CI, or REST API in under 2 minutes.</p>
+    </div>
+
+    <section class="p-6 rounded-2xl bg-[#111827] border border-slate-800 space-y-3">
+      <h2 class="text-xl font-bold text-white">1. Test Live in the Browser Studio</h2>
+      <p class="text-sm text-slate-300">Open <a href="/#studio" class="text-emerald-400 underline">https://proofengine-studio-production.up.railway.app/#studio</a>, select one of the 4 billing presets (or paste your own TypeScript function), and click <strong>&#9654; Verify with Z3</strong>.</p>
+    </section>
+
+    <section class="p-6 rounded-2xl bg-[#111827] border border-slate-800 space-y-3">
+      <h2 class="text-xl font-bold text-white">2. Auto-Connect Cursor, Claude Code, Windsurf &amp; Codex</h2>
+      <p class="text-sm text-slate-300">Run one command inside any project repository to drop <code class="font-mono text-emerald-300">.cursor/mcp.json</code>, <code class="font-mono text-emerald-300">.mcp.json</code>, <code class="font-mono text-emerald-300">.windsurfrules</code>, <code class="font-mono text-emerald-300">AGENTS.md</code>, and <code class="font-mono text-emerald-300">CLAUDE.md</code>:</p>
+      <pre class="p-4 rounded-xl bg-[#0B0F17] border border-slate-800 font-mono text-xs text-emerald-300 overflow-x-auto">npx @proofengine/cli init</pre>
+    </section>
+
+    <section class="p-6 rounded-2xl bg-[#111827] border border-slate-800 space-y-4">
+      <h2 class="text-xl font-bold text-white">3. Run in Terminal &amp; GitHub Actions CI</h2>
+      <pre class="p-4 rounded-xl bg-[#0B0F17] border border-slate-800 font-mono text-xs text-slate-200 overflow-x-auto">export PROOFENGINE_API_KEY="pe_live_your_key_here"
+npx @proofengine/cli verify src/billing/proration.ts</pre>
+      <p class="text-sm text-slate-300">For GitHub PR merge gates, add <code class="font-mono text-emerald-300">PROOFENGINE_API_KEY</code> under <em>Settings &rarr; Secrets and variables &rarr; Actions</em> and use:</p>
+      <pre class="p-4 rounded-xl bg-[#0B0F17] border border-slate-800 font-mono text-xs text-slate-200 overflow-x-auto">name: ProofEngine Verification Gate
+on: [pull_request]
+jobs:
+  verify-invariants:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npx -y @proofengine/cli verify ./src/billing/proration.ts
+        env:
+          PROOFENGINE_API_KEY: ${{ secrets.PROOFENGINE_API_KEY }}</pre>
+    </section>
+
+    <section class="p-6 rounded-2xl bg-[#111827] border border-slate-800 space-y-3">
+      <h2 class="text-xl font-bold text-white">4. Call the Hosted REST API</h2>
+      <pre class="p-4 rounded-xl bg-[#0B0F17] border border-slate-800 font-mono text-xs text-slate-200 overflow-x-auto">curl -X POST https://proofengine-studio-production.up.railway.app/api/verify \
+  -H "Content-Type: application/json" \
+  -H "x-api-key: $PROOFENGINE_API_KEY" \
+  -d '{"filePath":"checkout.ts","source":"// @proofengine:boundary base_price == 2900\n// @proofengine:boundary discount in [0, 5000]\nexport function calc(basePrice: number, discount: number) {\n  const finalPrice = Math.max(0, basePrice - discount);\n  // @proofengine:invariant final_price &gt;= 0\n  return finalPrice;\n}"}'</pre>
+    </section>
+
+    <section class="p-6 rounded-2xl bg-[#111827] border border-slate-800 space-y-3">
+      <h2 class="text-xl font-bold text-white">5. Verify Signed Ed25519 <code class="font-mono text-emerald-400">proof.jwt</code> Certificates</h2>
+      <p class="text-sm text-slate-300">Fetch our public JWK at <a href="/.well-known/jwks.json" class="text-emerald-400 underline">/.well-known/jwks.json</a> or verify any token via <code class="font-mono text-emerald-300">POST /api/proof/verify</code>:</p>
+      <pre class="p-4 rounded-xl bg-[#0B0F17] border border-slate-800 font-mono text-xs text-slate-200 overflow-x-auto">curl -X POST https://proofengine-studio-production.up.railway.app/api/proof/verify \
+  -H "Content-Type: application/json" \
+  -d '{"token":"&lt;YOUR_PROOF_JWT&gt;"}'</pre>
+    </section>
+  </main>
+</body>
+</html>

@@ -129,6 +129,19 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  if (req.method === 'GET' && (pathname === '/docs/quickstart' || pathname === '/quickstart')) {
+    try {
+      const qPath = path.join(__dirname, 'public', 'quickstart.html');
+      const html = fs.readFileSync(qPath, 'utf8');
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(html);
+    } catch (err) {
+      res.writeHead(500, { 'Content-Type': 'text/plain' });
+      res.end('Quickstart not found: ' + String(err));
+    }
+    return;
+  }
+
   // Public Ed25519 JWKS endpoint for verifying proof.jwt attestations
   if (req.method === 'GET' && pathname === '/.well-known/jwks.json') {
     res.writeHead(200, {

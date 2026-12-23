@@ -6,6 +6,7 @@ COPY package.json package-lock.json pnpm-workspace.yaml tsconfig.base.json turbo
 COPY packages ./packages
 COPY server.js llms.txt AGENTS.md ./
 COPY public ./public
+COPY docs ./docs
 COPY examples ./examples
 COPY src ./src
 COPY test ./test
