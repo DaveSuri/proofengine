@@ -105,6 +105,13 @@ function recordUserSubscription(workspaceId, apiKey, tier, stripeCustomerId, ses
   if (updated) saveUsers(users);
 }
 
+function getClientWorkspaceId(req, user) {
+  if (user && user.workspaceId) return user.workspaceId;
+  const fwd = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  const ip = fwd || (req.socket && req.socket.remoteAddress) || 'anonymous';
+  return 'guest_' + crypto.createHash('sha256').update(ip).digest('hex').slice(0, 12);
+}
+
 const server = http.createServer(async (req, res) => {
   const parsedUrl = new URL(req.url || '/', 'http://localhost');
   const pathname = parsedUrl.pathname;
@@ -353,7 +360,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   const user = resolveUserFromReq(req);
-  const workspaceId = user ? user.workspaceId : undefined;
+  const workspaceId = getClientWorkspaceId(req, user);
 
   if (req.method === 'GET' && pathname === '/api/quota') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -362,6 +369,15 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === 'POST' && pathname === '/api/quota/reset') {
+    if (process.env.NODE_ENV === 'production') {
+      res.writeHead(403, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          error: 'Quota reset is disabled in production. Upgrade to Developer Pro to expand quota.',
+        }),
+      );
+      return;
+    }
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(resetQuota(workspaceId), null, 2));
     return;
@@ -519,8 +535,8 @@ const server = http.createServer(async (req, res) => {
       const result = await verifyFile({
         filePath: parsed.filePath || 'studio.ts',
         source,
-        workspaceId: parsed.workspaceId || workspaceId,
-        skipQuota: !!parsed.skipQuota,
+        workspaceId,
+        skipQuota: false,
       });
       const statusCode = result.overallStatus === 'QUOTA_EXCEEDED' ? 402 : 200;
       res.writeHead(statusCode, { 'Content-Type': 'application/json' });

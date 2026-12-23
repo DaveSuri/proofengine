@@ -10,7 +10,9 @@ function parseAnnotations(source) {
     const lines = source.split('\n');
     for (let lineNum = 0; lineNum < lines.length; lineNum++) {
         const line = lines[lineNum];
-        const commentMatch = line.match(/^\s*\/\/\s*(.*)$/) || line.match(/^\s*\*\s*(.*)$/) || line.match(/\/\*\s*(.*?)\s*\*\//);
+        const commentMatch = line.match(/(?:^|[^:])\/\/\s*(.*)$/) ||
+            line.match(/^\s*\*\s*(.*)$/) ||
+            line.match(/\/\*\s*(.*?)\s*\*\//);
         if (!commentMatch)
             continue;
         const commentContent = commentMatch[1];

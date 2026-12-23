@@ -65,4 +65,15 @@ assert.ok(
   'Expected ternary translated to SMT-LIB2 (ite ...)',
 );
 
+// 4. Verify trailing same-line @proofengine:invariant / @proofengine:boundary comments
+const trailingSource = `
+const x = 1; // @proofengine:boundary x in [1, 10]
+export function f(x: number) { const y = Math.max(0, x); // @proofengine:invariant y >= 0
+  return y;
+}
+`;
+const trailingRes = parseAndGenerate('trailing-test.ts', trailingSource);
+assert.equal(trailingRes.parsed.boundaries.length, 1, 'Expected trailing boundary parsed');
+assert.equal(trailingRes.parsed.invariants.length, 1, 'Expected trailing invariant parsed');
+
 console.log('✔ Milestone 1 Verification PASSED (100% assertions succeeded)\n');
