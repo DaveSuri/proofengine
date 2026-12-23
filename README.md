@@ -5,6 +5,8 @@
 **Deterministic Z3 Formal Verification for TypeScript/JavaScript Stripe, Razorpay, Proration, Coupon, Tax & Ledger Source Code.**  
 *(Official repository for `@proofengine/cli` and `@proofengine/mcp-server` by `DaveSuri` — not a medical-coding, fact-checking, or x401 identity tool.)*
 
+> **New here?** Follow the **[Quickstart & API Key Guide](docs/QUICKSTART.md)** or try the **[Live Z3 Studio](https://proofengine-studio-production.up.railway.app/#studio)** in 5 seconds.
+
 In enterprise engineering and indie SaaS alike, the biggest danger of AI-generated financial code isn't that it crashes—it's that it **runs successfully while silently leaking money**. **ProofEngine** extracts formal `@proofengine:invariant` and `@proofengine:boundary` annotations from TypeScript/JavaScript ASTs, compiles control-flow branches and arithmetic into **SMT-LIB2** constraints, and runs the **Z3 Theorem Prover** to either:
 1. **`✔ PROVEN (UNSAT)`:** Mathematically prove the invariant holds across *all* possible inputs and issue a cryptographically signed HS256 attestation token (`proof.jwt`).
 2. **`✖ VIOLATION (SAT)`:** Output the exact concrete counterexample inputs and cent-drift trace in milliseconds so the developer or AI coding agent (via MCP) can self-correct before merging.

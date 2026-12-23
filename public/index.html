@@ -908,7 +908,13 @@ jobs:
             out.classList.remove('hidden');
             out.innerHTML =
                 '<div class="font-bold text-emerald-400">&#10004; Authenticated: ' + currentUser.email + '</div>' +
-                '<div>PROOFENGINE_API_KEY=<span class="text-white select-all">' + currentUser.apiKey + '</span></div>';
+                '<div>PROOFENGINE_API_KEY=<span class="text-white select-all">' + currentUser.apiKey + '</span></div>' +
+                '<div class="pt-2 border-t border-emerald-500/30 text-[11px] text-slate-300 space-y-1">' +
+                '<div class="font-semibold text-emerald-300">Next Steps:</div>' +
+                '<div>1. Close this popup and click <strong>Verify with Z3</strong> in the Live Studio below.</div>' +
+                '<div>2. Auto-configure Cursor/Claude/Windsurf: <code class="text-white">npx @proofengine/cli init</code></div>' +
+                '<div>3. Read the full <a href="https://github.com/DaveSuri/proofengine/blob/main/docs/QUICKSTART.md" target="_blank" class="text-emerald-400 underline">Quickstart &amp; CI Guide &rarr;</a></div>' +
+                '</div>';
 
             await refreshQuota();
             if (pendingUpgradeTier) {
