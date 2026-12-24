@@ -166,6 +166,43 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  // Standard /robots.txt for search & AI crawlers
+  if (req.method === 'GET' && pathname === '/robots.txt') {
+    const origin = getRequestOrigin(req);
+    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end(
+      [
+        'User-agent: *',
+        'Allow: /',
+        `Sitemap: ${origin}/sitemap.xml`,
+        '',
+      ].join('\n'),
+    );
+    return;
+  }
+
+  // Standard /sitemap.xml for Google, Bing & AI search indexing
+  if (req.method === 'GET' && pathname === '/sitemap.xml') {
+    const origin = getRequestOrigin(req);
+    const today = new Date().toISOString().slice(0, 10);
+    const urls = [
+      { loc: `${origin}/`, priority: '1.0', changefreq: 'weekly' },
+      { loc: `${origin}/docs/quickstart`, priority: '0.9', changefreq: 'weekly' },
+      { loc: `${origin}/llms.txt`, priority: '0.8', changefreq: 'weekly' },
+      { loc: `${origin}/.well-known/mcp.json`, priority: '0.8', changefreq: 'weekly' },
+      { loc: `${origin}/.well-known/jwks.json`, priority: '0.7', changefreq: 'monthly' },
+    ];
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls
+      .map(
+        u =>
+          `  <url>\n    <loc>${u.loc}</loc>\n    <lastmod>${today}</lastmod>\n    <changefreq>${u.changefreq}</changefreq>\n    <priority>${u.priority}</priority>\n  </url>`,
+      )
+      .join('\n')}\n</urlset>\n`;
+    res.writeHead(200, { 'Content-Type': 'application/xml; charset=utf-8' });
+    res.end(xml);
+    return;
+  }
+
   // Standard /.well-known/mcp.json discovery endpoint
   if (req.method === 'GET' && pathname === '/.well-known/mcp.json') {
     const origin = getRequestOrigin(req);
