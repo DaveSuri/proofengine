@@ -9,6 +9,8 @@ const crypto = require('node:crypto');
 const {
   verifyFile,
   getQuota,
+  getAllQuotas,
+  getQuotaFileLocation,
   resetQuota,
   purchaseSubscription,
   upgradeWorkspaceTier,
@@ -22,7 +24,10 @@ const {
 const PORT = Number(process.env.PORT || 4321);
 const USERS_FILE =
   process.env.PROOFENGINE_USERS_FILE ||
-  path.join(os.tmpdir(), 'proofengine-users.json');
+  path.join(process.env.RAILWAY_VOLUME_MOUNT_PATH || os.tmpdir(), 'proofengine-users.json');
+const STATS_FILE =
+  process.env.PROOFENGINE_STATS_FILE ||
+  path.join(process.env.RAILWAY_VOLUME_MOUNT_PATH || path.dirname(USERS_FILE), 'proofengine-stats.json');
 
 function loadUsers() {
   try {
@@ -37,10 +42,87 @@ function loadUsers() {
 
 function saveUsers(users) {
   try {
+    fs.mkdirSync(path.dirname(USERS_FILE), { recursive: true });
     fs.writeFileSync(USERS_FILE, JSON.stringify(users, null, 2), 'utf-8');
   } catch {
     // ignore
   }
+}
+
+function defaultStats() {
+  return {
+    startedAt: new Date().toISOString(),
+    lastVerifiedAt: null,
+    totalRequests: 0,
+    totalInvariantsProven: 0,
+    totalViolationsCaught: 0,
+    totalDurationMs: 0,
+    byOverallStatus: {
+      ALL_PROVEN: 0,
+      SOME_VIOLATIONS: 0,
+      NO_INVARIANTS: 0,
+      QUOTA_EXCEEDED: 0,
+      ERROR: 0,
+    },
+  };
+}
+
+function loadStats() {
+  try {
+    if (fs.existsSync(STATS_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(STATS_FILE, 'utf-8'));
+      if (parsed && typeof parsed === 'object') {
+        const base = defaultStats();
+        return {
+          ...base,
+          ...parsed,
+          byOverallStatus: { ...base.byOverallStatus, ...(parsed.byOverallStatus || {}) },
+        };
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return defaultStats();
+}
+
+function saveStats(stats) {
+  try {
+    fs.mkdirSync(path.dirname(STATS_FILE), { recursive: true });
+    fs.writeFileSync(STATS_FILE, JSON.stringify(stats, null, 2), 'utf-8');
+  } catch {
+    // ignore
+  }
+}
+
+function recordVerificationStat(result) {
+  const stats = loadStats();
+  stats.totalRequests += 1;
+  stats.lastVerifiedAt = new Date().toISOString();
+  if (result && typeof result === 'object') {
+    const status = String(result.overallStatus || 'ERROR');
+    stats.byOverallStatus[status] = (stats.byOverallStatus[status] || 0) + 1;
+    stats.totalInvariantsProven += Number(result.provenCount || 0);
+    stats.totalViolationsCaught += Number(result.violationCount || 0);
+    stats.totalDurationMs += Number(result.totalDurationMs || 0);
+  } else {
+    stats.byOverallStatus.ERROR += 1;
+  }
+  saveStats(stats);
+}
+
+function isAuthorizedAdmin(req) {
+  const configured = String(process.env.PROOFENGINE_ADMIN_SECRET || '').trim();
+  if (!configured) return { configured: false, authorized: false };
+  const headerSecret = String(req.headers['x-admin-secret'] || '').trim();
+  const authHeader = String(req.headers['authorization'] || '');
+  const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  const candidate = headerSecret || bearer;
+  if (!candidate) return { configured: true, authorized: false };
+  const a = Buffer.from(configured, 'utf8');
+  const b = Buffer.from(candidate, 'utf8');
+  if (a.length !== b.length) return { configured: true, authorized: false };
+  return { configured: true, authorized: crypto.timingSafeEqual(a, b) };
 }
 
 function hashPassword(password, salt) {
@@ -383,7 +465,97 @@ const server = http.createServer(async (req, res) => {
 
   // GET /api/auth/me
   if (req.method === 'GET' && pathname === '/api/auth/me') {
-    const user = resolveUserFromReq(req);
+    if (req.method === 'GET' && pathname === '/api/admin/stats') {
+    const auth = isAuthorizedAdmin(req);
+    if (!auth.configured) {
+      res.writeHead(503, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'PROOFENGINE_ADMIN_SECRET is not configured on this server.' }));
+      return;
+    }
+    if (!auth.authorized) {
+      res.writeHead(401, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'Unauthorized' }));
+      return;
+    }
+    const users = loadUsers();
+    const userList = Object.values(users);
+    const userByTier = { free: 0, 'dev-pro': 0, enterprise: 0 };
+    for (const u of userList) {
+      const t = u.tier || 'free';
+      userByTier[t] = (userByTier[t] || 0) + 1;
+    }
+    const recentUsers = [...userList]
+      .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
+      .slice(0, 10)
+      .map((u) => ({
+        id: u.id,
+        name: u.name,
+        email: u.email,
+        workspaceId: u.workspaceId,
+        tier: u.tier || 'free',
+        createdAt: u.createdAt || null,
+        upgradedAt: u.upgradedAt || null,
+      }));
+
+    const allQuotas = getAllQuotas();
+    const quotaEntries = Object.values(allQuotas);
+    const wsByTier = { free: 0, 'dev-pro': 0, enterprise: 0 };
+    let registeredWorkspaces = 0;
+    let guestWorkspaces = 0;
+    let totalVerificationsThisMonth = 0;
+    for (const q of quotaEntries) {
+      const t = q.tier || 'free';
+      wsByTier[t] = (wsByTier[t] || 0) + 1;
+      if (String(q.workspaceId || '').startsWith('user_')) registeredWorkspaces += 1;
+      else guestWorkspaces += 1;
+      totalVerificationsThisMonth += Number(q.usedThisMonth || 0);
+    }
+    const topWorkspaces = [...quotaEntries]
+      .sort((a, b) => Number(b.usedThisMonth || 0) - Number(a.usedThisMonth || 0))
+      .slice(0, 10)
+      .map((q) => ({
+        workspaceId: q.workspaceId,
+        tier: q.tier,
+        usedThisMonth: q.usedThisMonth,
+        monthlyLimit: q.monthlyLimit,
+        unverifiedCount: q.unverifiedCount,
+      }));
+
+    const quotaFile = getQuotaFileLocation();
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(
+      JSON.stringify(
+        {
+          generatedAt: new Date().toISOString(),
+          storage: {
+            volumeMountPath: process.env.RAILWAY_VOLUME_MOUNT_PATH || null,
+            usersFile: { path: USERS_FILE, exists: fs.existsSync(USERS_FILE) },
+            quotaFile: { path: quotaFile, exists: fs.existsSync(quotaFile) },
+            statsFile: { path: STATS_FILE, exists: fs.existsSync(STATS_FILE) },
+          },
+          users: {
+            total: userList.length,
+            byTier: userByTier,
+            recent: recentUsers,
+          },
+          workspaces: {
+            total: quotaEntries.length,
+            registered: registeredWorkspaces,
+            guest: guestWorkspaces,
+            byTier: wsByTier,
+            totalVerificationsThisMonth,
+            topWorkspaces,
+          },
+          verifications: loadStats(),
+        },
+        null,
+        2,
+      ),
+    );
+    return;
+  }
+
+  const user = resolveUserFromReq(req);
     if (!user) {
       res.writeHead(401, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'Unauthorized. Provide x-api-key header.' }));
@@ -401,6 +573,96 @@ const server = http.createServer(async (req, res) => {
             workspaceId: user.workspaceId,
           },
           quota: getQuota(user.workspaceId),
+        },
+        null,
+        2,
+      ),
+    );
+    return;
+  }
+
+  if (req.method === 'GET' && pathname === '/api/admin/stats') {
+    const auth = isAuthorizedAdmin(req);
+    if (!auth.configured) {
+      res.writeHead(503, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'PROOFENGINE_ADMIN_SECRET is not configured on this server.' }));
+      return;
+    }
+    if (!auth.authorized) {
+      res.writeHead(401, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'Unauthorized' }));
+      return;
+    }
+    const users = loadUsers();
+    const userList = Object.values(users);
+    const userByTier = { free: 0, 'dev-pro': 0, enterprise: 0 };
+    for (const u of userList) {
+      const t = u.tier || 'free';
+      userByTier[t] = (userByTier[t] || 0) + 1;
+    }
+    const recentUsers = [...userList]
+      .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
+      .slice(0, 10)
+      .map((u) => ({
+        id: u.id,
+        name: u.name,
+        email: u.email,
+        workspaceId: u.workspaceId,
+        tier: u.tier || 'free',
+        createdAt: u.createdAt || null,
+        upgradedAt: u.upgradedAt || null,
+      }));
+
+    const allQuotas = getAllQuotas();
+    const quotaEntries = Object.values(allQuotas);
+    const wsByTier = { free: 0, 'dev-pro': 0, enterprise: 0 };
+    let registeredWorkspaces = 0;
+    let guestWorkspaces = 0;
+    let totalVerificationsThisMonth = 0;
+    for (const q of quotaEntries) {
+      const t = q.tier || 'free';
+      wsByTier[t] = (wsByTier[t] || 0) + 1;
+      if (String(q.workspaceId || '').startsWith('user_')) registeredWorkspaces += 1;
+      else guestWorkspaces += 1;
+      totalVerificationsThisMonth += Number(q.usedThisMonth || 0);
+    }
+    const topWorkspaces = [...quotaEntries]
+      .sort((a, b) => Number(b.usedThisMonth || 0) - Number(a.usedThisMonth || 0))
+      .slice(0, 10)
+      .map((q) => ({
+        workspaceId: q.workspaceId,
+        tier: q.tier,
+        usedThisMonth: q.usedThisMonth,
+        monthlyLimit: q.monthlyLimit,
+        unverifiedCount: q.unverifiedCount,
+      }));
+
+    const quotaFile = getQuotaFileLocation();
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(
+      JSON.stringify(
+        {
+          generatedAt: new Date().toISOString(),
+          storage: {
+            volumeMountPath: process.env.RAILWAY_VOLUME_MOUNT_PATH || null,
+            usersFile: { path: USERS_FILE, exists: fs.existsSync(USERS_FILE) },
+            quotaFile: { path: quotaFile, exists: fs.existsSync(quotaFile) },
+            statsFile: { path: STATS_FILE, exists: fs.existsSync(STATS_FILE) },
+          },
+          users: {
+            total: userList.length,
+            byTier: userByTier,
+            recent: recentUsers,
+          },
+          workspaces: {
+            total: quotaEntries.length,
+            registered: registeredWorkspaces,
+            guest: guestWorkspaces,
+            byTier: wsByTier,
+            totalVerificationsThisMonth,
+            topWorkspaces,
+          },
+          verifications: loadStats(),
         },
         null,
         2,
@@ -588,10 +850,12 @@ const server = http.createServer(async (req, res) => {
         workspaceId,
         skipQuota: false,
       });
+      recordVerificationStat(result);
       const statusCode = result.overallStatus === 'QUOTA_EXCEEDED' ? 402 : 200;
       res.writeHead(statusCode, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify(result, null, 2));
     } catch (err) {
+      recordVerificationStat(null);
       res.writeHead(500, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ status: 'ERROR', message: String(err) }));
     }

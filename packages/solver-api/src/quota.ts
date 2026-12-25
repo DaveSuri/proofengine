@@ -47,6 +47,7 @@ function loadPersistedStore(): Record<string, QuotaState> {
 function savePersistedStore(): void {
   try {
     const file = getQuotaFilePath();
+    fs.mkdirSync(path.dirname(file), { recursive: true });
     const existing = loadPersistedStore();
     for (const [k, v] of QUOTA_STORE.entries()) {
       existing[k] = v;
@@ -55,6 +56,18 @@ function savePersistedStore(): void {
   } catch {
     // ignore write errors
   }
+}
+
+export function getAllQuotas(): Record<string, QuotaState> {
+  const combined = loadPersistedStore();
+  for (const [k, v] of QUOTA_STORE.entries()) {
+    combined[k] = v;
+  }
+  return combined;
+}
+
+export function getQuotaFileLocation(): string {
+  return getQuotaFilePath();
 }
 
 export function getWorkspaceId(): string {
